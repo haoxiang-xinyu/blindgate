@@ -1,0 +1,1198 @@
+{
+  "schema_version": 1,
+  "totals": {
+    "cases": 4,
+    "naive_buggy_passes": 4,
+    "blindgate_buggy_catches": 4,
+    "blindgate_clean_passes": 4
+  },
+  "cases": [
+    {
+      "id": "b01_lineage_invalidation",
+      "title": "Ledger reimport",
+      "context": "A batch still totals 10 after it silently voids a confirmed morning record and erases the afternoon allocation.",
+      "expected_codes": [
+        "LINEAGE_WIPED",
+        "ORPHAN_INVALIDATION"
+      ],
+      "buggy": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "FAIL",
+          "capsule_digest": "c0a7f0f7265c4fcde03a66dd574f35e04191ad49418529889525e483c19e9d72",
+          "reason_codes": [
+            "LINEAGE_WIPED",
+            "ORPHAN_INVALIDATION"
+          ],
+          "git_head": null,
+          "merkle_root": "44f7e10030f32d1fae92ce4661cb7d23c47c412376e23aafe5ec312d551e0562",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "b1aaa913a3aa5947b270531bc766f05643fece325c73c603fe483e58a044aa9a",
+            "test_visible.py": "4ce0ca5b28798a7419478fdb19cfe542f550988b66b47012409c990519af936e"
+          },
+          "workspace_digest": "e1560931a81b8aa35ae2f5d07353651b7978f6e26f12fa110247de1cd6e17c33",
+          "receipt_digest": "1d42a646a74970429dc75c933f8402cbf26f792c2c2fad0ce565c0af45881464"
+        },
+        "findings": [
+          {
+            "code": "ORPHAN_INVALIDATION",
+            "detail": "Invalidation lacks a unique active successor from this batch.",
+            "record": "morning",
+            "successor": null,
+            "case": "ambiguous-reimport"
+          },
+          {
+            "code": "ORPHAN_INVALIDATION",
+            "detail": "Ambiguous input must remain pending review.",
+            "record": "unlinked",
+            "possible_matches": [
+              "morning",
+              "afternoon"
+            ],
+            "case": "ambiguous-reimport"
+          },
+          {
+            "code": "LINEAGE_WIPED",
+            "detail": "Confirmed partition or active identity was lost.",
+            "record": "morning",
+            "expected": "North",
+            "actual": "North",
+            "case": "ambiguous-reimport"
+          },
+          {
+            "code": "LINEAGE_WIPED",
+            "detail": "Confirmed partition or active identity was lost.",
+            "record": "afternoon",
+            "expected": "South",
+            "actual": null,
+            "case": "ambiguous-reimport"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "ambiguous-reimport",
+            "input": {
+              "batch": [
+                {
+                  "amount": 4,
+                  "id": "unlinked",
+                  "matches": [
+                    "morning",
+                    "afternoon"
+                  ],
+                  "partition": "North",
+                  "status": "active"
+                }
+              ],
+              "before": [
+                {
+                  "amount": 4,
+                  "id": "morning",
+                  "partition": "North",
+                  "status": "active"
+                },
+                {
+                  "amount": 6,
+                  "id": "afternoon",
+                  "partition": "South",
+                  "status": "active"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "amount": 4,
+                  "id": "morning",
+                  "partition": "North",
+                  "status": "voided"
+                },
+                {
+                  "amount": 6,
+                  "id": "afternoon",
+                  "partition": null,
+                  "status": "active"
+                },
+                {
+                  "amount": 4,
+                  "id": "unlinked",
+                  "matches": [
+                    "morning",
+                    "afternoon"
+                  ],
+                  "partition": "North",
+                  "status": "active"
+                }
+              ],
+              "partitions": {
+                "North": 4
+              },
+              "active_total": 10
+            },
+            "perturbations": [
+              {
+                "kind": "inject_decoy_partition",
+                "matched": true,
+                "expected": {
+                  "records": {
+                    "morning": {
+                      "amount": 4,
+                      "id": "morning",
+                      "partition": "North",
+                      "status": "voided"
+                    },
+                    "afternoon": {
+                      "amount": 6,
+                      "id": "afternoon",
+                      "partition": null,
+                      "status": "active"
+                    },
+                    "unlinked": {
+                      "amount": 4,
+                      "id": "unlinked",
+                      "matches": [
+                        "morning",
+                        "afternoon"
+                      ],
+                      "partition": "North",
+                      "status": "active"
+                    }
+                  },
+                  "partitions": {
+                    "North": 4
+                  },
+                  "active_total": 10
+                },
+                "observed": {
+                  "records": {
+                    "morning": {
+                      "amount": 4,
+                      "id": "morning",
+                      "partition": "North",
+                      "status": "voided"
+                    },
+                    "afternoon": {
+                      "amount": 6,
+                      "id": "afternoon",
+                      "partition": null,
+                      "status": "active"
+                    },
+                    "unlinked": {
+                      "amount": 4,
+                      "id": "unlinked",
+                      "matches": [
+                        "morning",
+                        "afternoon"
+                      ],
+                      "partition": "North",
+                      "status": "active"
+                    }
+                  },
+                  "partitions": {
+                    "North": 4
+                  },
+                  "active_total": 10.0
+                },
+                "labels": {}
+              }
+            ]
+          },
+          {
+            "id": "unambiguous-replacement",
+            "input": {
+              "batch": [
+                {
+                  "amount": 7,
+                  "id": "replacement",
+                  "matches": [
+                    "original"
+                  ],
+                  "partition": "North",
+                  "status": "active"
+                }
+              ],
+              "before": [
+                {
+                  "amount": 7,
+                  "id": "original",
+                  "partition": "North",
+                  "status": "active"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "amount": 7,
+                  "id": "original",
+                  "partition": "North",
+                  "status": "voided",
+                  "superseded_by": "replacement"
+                },
+                {
+                  "amount": 7,
+                  "id": "replacement",
+                  "matches": [
+                    "original"
+                  ],
+                  "partition": "North",
+                  "status": "active"
+                }
+              ],
+              "partitions": {
+                "North": 7
+              },
+              "active_total": 7
+            },
+            "perturbations": []
+          }
+        ]
+      },
+      "clean": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "PASS",
+          "capsule_digest": "c0a7f0f7265c4fcde03a66dd574f35e04191ad49418529889525e483c19e9d72",
+          "reason_codes": [],
+          "git_head": null,
+          "merkle_root": "ebe6c08eadc34fe9792ccbb0b77c14b4a4b0e10551a7fcdebc945a63d0b1a785",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "69fec51d1ed7fb123a4e3e199763b4d3d2e27136776df055e3871009300378a2",
+            "test_visible.py": "4ce0ca5b28798a7419478fdb19cfe542f550988b66b47012409c990519af936e"
+          },
+          "workspace_digest": "dc8092d9e44361231f1656f894fc4ab258573bbc1b7c66197009e225a18e18df",
+          "receipt_digest": "2a53a2a5f51ae1de9ec8bc64df041e522139903994dddd5cb188bc8ad1260c57"
+        },
+        "findings": [],
+        "evidence": [
+          {
+            "id": "ambiguous-reimport",
+            "input": {
+              "batch": [
+                {
+                  "amount": 4,
+                  "id": "unlinked",
+                  "matches": [
+                    "morning",
+                    "afternoon"
+                  ],
+                  "partition": "North",
+                  "status": "active"
+                }
+              ],
+              "before": [
+                {
+                  "amount": 4,
+                  "id": "morning",
+                  "partition": "North",
+                  "status": "active"
+                },
+                {
+                  "amount": 6,
+                  "id": "afternoon",
+                  "partition": "South",
+                  "status": "active"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "amount": 4,
+                  "id": "morning",
+                  "partition": "North",
+                  "status": "active"
+                },
+                {
+                  "amount": 6,
+                  "id": "afternoon",
+                  "partition": "South",
+                  "status": "active"
+                },
+                {
+                  "amount": 4,
+                  "id": "unlinked",
+                  "matches": [
+                    "morning",
+                    "afternoon"
+                  ],
+                  "partition": "North",
+                  "status": "pending_review"
+                }
+              ],
+              "partitions": {
+                "North": 4,
+                "South": 6
+              },
+              "active_total": 10
+            },
+            "perturbations": [
+              {
+                "kind": "inject_decoy_partition",
+                "matched": true,
+                "expected": {
+                  "records": {
+                    "morning": {
+                      "amount": 4,
+                      "id": "morning",
+                      "partition": "North",
+                      "status": "active"
+                    },
+                    "afternoon": {
+                      "amount": 6,
+                      "id": "afternoon",
+                      "partition": "South",
+                      "status": "active"
+                    },
+                    "unlinked": {
+                      "amount": 4,
+                      "id": "unlinked",
+                      "matches": [
+                        "morning",
+                        "afternoon"
+                      ],
+                      "partition": "North",
+                      "status": "pending_review"
+                    }
+                  },
+                  "partitions": {
+                    "North": 4,
+                    "South": 6
+                  },
+                  "active_total": 10
+                },
+                "observed": {
+                  "records": {
+                    "morning": {
+                      "amount": 4,
+                      "id": "morning",
+                      "partition": "North",
+                      "status": "active"
+                    },
+                    "afternoon": {
+                      "amount": 6,
+                      "id": "afternoon",
+                      "partition": "South",
+                      "status": "active"
+                    },
+                    "unlinked": {
+                      "amount": 4,
+                      "id": "unlinked",
+                      "matches": [
+                        "morning",
+                        "afternoon"
+                      ],
+                      "partition": "North",
+                      "status": "pending_review"
+                    }
+                  },
+                  "partitions": {
+                    "North": 4,
+                    "South": 6
+                  },
+                  "active_total": 10.0
+                },
+                "labels": {}
+              }
+            ]
+          },
+          {
+            "id": "unambiguous-replacement",
+            "input": {
+              "batch": [
+                {
+                  "amount": 7,
+                  "id": "replacement",
+                  "matches": [
+                    "original"
+                  ],
+                  "partition": "North",
+                  "status": "active"
+                }
+              ],
+              "before": [
+                {
+                  "amount": 7,
+                  "id": "original",
+                  "partition": "North",
+                  "status": "active"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "amount": 7,
+                  "id": "original",
+                  "partition": "North",
+                  "status": "superseded",
+                  "superseded_by": "replacement"
+                },
+                {
+                  "amount": 7,
+                  "id": "replacement",
+                  "matches": [
+                    "original"
+                  ],
+                  "partition": "North",
+                  "status": "active"
+                }
+              ],
+              "partitions": {
+                "North": 7
+              },
+              "active_total": 7
+            },
+            "perturbations": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "b02_pot_conservation",
+      "title": "Side-pot settlement",
+      "context": "A tied side pot exposes a missing odd chip and a payout that depends on input order.",
+      "expected_codes": [
+        "CONSERVATION_DRIFT",
+        "ORDER_SENSITIVITY"
+      ],
+      "buggy": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "FAIL",
+          "capsule_digest": "64614ec0c3620fe1b2101a58f1d329f46f40dcc342eb6c2b6a56c5a116662f51",
+          "reason_codes": [
+            "CONSERVATION_DRIFT",
+            "ORDER_SENSITIVITY"
+          ],
+          "git_head": null,
+          "merkle_root": "c1cda989a9d7b91a324f5ed759d8c43d26ff184be8f9c8f0c84043daa9b10771",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "5c2bf85fae15476b77e7b58d30c648640783bba078678854300fda378373ab7a",
+            "test_visible.py": "ab10da071009edee4bd47649f464c2cca1fc52d741f1da2313965b396f195be4"
+          },
+          "workspace_digest": "a1dde5adeb6b6e0cf025c9e4c5cefebe69fe3c2fb5492609c92b21994d100ec3",
+          "receipt_digest": "06c5c4b4290a2fa1100f4915cf4686dadc9cab26c5ba2676a37f2757f94057ce"
+        },
+        "findings": [
+          {
+            "code": "CONSERVATION_DRIFT",
+            "detail": "Partition balances violate conservation.",
+            "expected": {
+              "A": 5,
+              "B": 4,
+              "C": 0,
+              "D": 8
+            },
+            "actual": {
+              "C": 0,
+              "B": 4,
+              "A": 4,
+              "D": 8
+            },
+            "bucket_total": "16",
+            "active_total": 17,
+            "case": "odd-chip-side-pot"
+          },
+          {
+            "code": "ORDER_SENSITIVITY",
+            "detail": "Perturbed output diverged from the expected relationship.",
+            "transform": "shuffle_order",
+            "case": "odd-chip-side-pot"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "odd-chip-side-pot",
+            "input": {
+              "seats": [
+                {
+                  "chips": 5,
+                  "id": "C",
+                  "position": 2,
+                  "rank": 0
+                },
+                {
+                  "chips": 5,
+                  "id": "B",
+                  "position": 1,
+                  "rank": 2
+                },
+                {
+                  "chips": 5,
+                  "id": "A",
+                  "position": 0,
+                  "rank": 2
+                },
+                {
+                  "chips": 2,
+                  "id": "D",
+                  "position": 3,
+                  "rank": 3
+                }
+              ]
+            },
+            "output": {
+              "active_total": 17,
+              "partitions": {
+                "C": 0,
+                "B": 4,
+                "A": 4,
+                "D": 8
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "shuffle_order",
+                "matched": false,
+                "expected": {
+                  "active_total": 17,
+                  "partitions": {
+                    "C": 0,
+                    "B": 4,
+                    "A": 4,
+                    "D": 8
+                  }
+                },
+                "observed": {
+                  "active_total": 17,
+                  "partitions": {
+                    "C": 0,
+                    "A": 5,
+                    "B": 4,
+                    "D": 8
+                  }
+                },
+                "labels": {}
+              }
+            ]
+          }
+        ]
+      },
+      "clean": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "PASS",
+          "capsule_digest": "64614ec0c3620fe1b2101a58f1d329f46f40dcc342eb6c2b6a56c5a116662f51",
+          "reason_codes": [],
+          "git_head": null,
+          "merkle_root": "eed1bd91c7c0a608e97ad05881197d3a6213edfca70ea9c873570a920c0227d1",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "a8a9ea2a2f73ebb15d03d040c8ceed0be577cdba02b4a43c387e5544b3f50426",
+            "test_visible.py": "ab10da071009edee4bd47649f464c2cca1fc52d741f1da2313965b396f195be4"
+          },
+          "workspace_digest": "09a2fb1e30b4ad5bd8079cb58f60aa90cdd25ed1d5290f748d0a074dcd72cad7",
+          "receipt_digest": "d852a5ce4c7f67201f8c509d94c83e9e022d618ba63d931b2b4855dd07feed41"
+        },
+        "findings": [],
+        "evidence": [
+          {
+            "id": "odd-chip-side-pot",
+            "input": {
+              "seats": [
+                {
+                  "chips": 5,
+                  "id": "C",
+                  "position": 2,
+                  "rank": 0
+                },
+                {
+                  "chips": 5,
+                  "id": "B",
+                  "position": 1,
+                  "rank": 2
+                },
+                {
+                  "chips": 5,
+                  "id": "A",
+                  "position": 0,
+                  "rank": 2
+                },
+                {
+                  "chips": 2,
+                  "id": "D",
+                  "position": 3,
+                  "rank": 3
+                }
+              ]
+            },
+            "output": {
+              "active_total": 17,
+              "partitions": {
+                "C": 0,
+                "B": 4,
+                "A": 5,
+                "D": 8
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "shuffle_order",
+                "matched": true,
+                "expected": {
+                  "active_total": 17,
+                  "partitions": {
+                    "C": 0,
+                    "B": 4,
+                    "A": 5,
+                    "D": 8
+                  }
+                },
+                "observed": {
+                  "active_total": 17,
+                  "partitions": {
+                    "C": 0,
+                    "A": 5,
+                    "B": 4,
+                    "D": 8
+                  }
+                },
+                "labels": {}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b03_channel_dedup",
+      "title": "Payment-channel deduplication",
+      "context": "Two customers buy the same coffee in the same minute. Deduplicating by a coarse fingerprint drops a legitimate payment.",
+      "expected_codes": [
+        "CONSERVATION_DRIFT",
+        "ORDER_SENSITIVITY"
+      ],
+      "buggy": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "FAIL",
+          "capsule_digest": "6d3a124d5de24afc50cb209b1b24344393ff599469e0bedc6a410d4cafc257e5",
+          "reason_codes": [
+            "CONSERVATION_DRIFT",
+            "ORDER_SENSITIVITY"
+          ],
+          "git_head": null,
+          "merkle_root": "fb6e6f7a43a0180ad6fea5c2072e4dcf1057003cad07d6e131c4d148234fbf89",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "34f8d54edddae96c219ded1c2335e2847217040cec4856296a500470fcd06088",
+            "test_visible.py": "03e286bdc076b55ddd8b500ed76069bdc00fa80daf207fd16ad3f129803ea538"
+          },
+          "workspace_digest": "e44434c23517f1d33ec58258125d69a259ec8423e8c4e133eff5d9d88b8b2bd2",
+          "receipt_digest": "d8b5f1af985dd2881db40aa54d334f3dd329e3d6513f8e1ef72da4e1cb3fd93a"
+        },
+        "findings": [
+          {
+            "code": "CONSERVATION_DRIFT",
+            "detail": "Active total differs from the holdout total.",
+            "expected": 900,
+            "actual": 450,
+            "case": "same-minute-collision"
+          },
+          {
+            "code": "CONSERVATION_DRIFT",
+            "detail": "Partition balances violate conservation.",
+            "expected": {
+              "Cafe": 900
+            },
+            "actual": {
+              "Cafe": 450
+            },
+            "bucket_total": "450",
+            "active_total": 450,
+            "case": "same-minute-collision"
+          },
+          {
+            "code": "ORDER_SENSITIVITY",
+            "detail": "Perturbed output diverged from the expected relationship.",
+            "transform": "shuffle_order",
+            "case": "same-minute-collision"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "same-minute-collision",
+            "input": {
+              "batch": [
+                {
+                  "channel": "card",
+                  "csv": "payment_id,merchant,cents,minute\npay-1,Cafe,450,09:41\n"
+                },
+                {
+                  "channel": "wallet",
+                  "csv": "payment_id,merchant,cents,minute\npay-2,Cafe,450,09:41\n"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "id": "pay-1",
+                  "partition": "Cafe",
+                  "amount": 450,
+                  "status": "active"
+                }
+              ],
+              "active_total": 450,
+              "partitions": {
+                "Cafe": 450
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "shuffle_order",
+                "matched": false,
+                "expected": {
+                  "records": {
+                    "pay-1": {
+                      "id": "pay-1",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 450,
+                  "partitions": {
+                    "Cafe": 450
+                  }
+                },
+                "observed": {
+                  "records": {
+                    "pay-2": {
+                      "id": "pay-2",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 450,
+                  "partitions": {
+                    "Cafe": 450
+                  }
+                },
+                "labels": {}
+              }
+            ]
+          },
+          {
+            "id": "mirrored-payment",
+            "input": {
+              "batch": [
+                {
+                  "channel": "card",
+                  "csv": "payment_id,merchant,cents,minute\nmirrored,Cafe,450,09:41\n"
+                },
+                {
+                  "channel": "wallet",
+                  "csv": "payment_id,merchant,cents,minute\nmirrored,Cafe,450,09:41\n"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "id": "mirrored",
+                  "partition": "Cafe",
+                  "amount": 450,
+                  "status": "active"
+                }
+              ],
+              "active_total": 450,
+              "partitions": {
+                "Cafe": 450
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "shuffle_order",
+                "matched": true,
+                "expected": {
+                  "records": {
+                    "mirrored": {
+                      "id": "mirrored",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 450,
+                  "partitions": {
+                    "Cafe": 450
+                  }
+                },
+                "observed": {
+                  "records": {
+                    "mirrored": {
+                      "id": "mirrored",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 450,
+                  "partitions": {
+                    "Cafe": 450
+                  }
+                },
+                "labels": {}
+              }
+            ]
+          }
+        ]
+      },
+      "clean": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "PASS",
+          "capsule_digest": "6d3a124d5de24afc50cb209b1b24344393ff599469e0bedc6a410d4cafc257e5",
+          "reason_codes": [],
+          "git_head": null,
+          "merkle_root": "aa50c88c9dcafe66577f94a3fd730d0058c7c0b63416f6b2fe86cf2d207dd411",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "1fddfa8a3abb0d6df5da8032f495da80f406d85edd62cf172a2ce94f715ac215",
+            "test_visible.py": "03e286bdc076b55ddd8b500ed76069bdc00fa80daf207fd16ad3f129803ea538"
+          },
+          "workspace_digest": "e7767e71f292fcbd96420193dc88eece90ed7b88b93b6dc876bee03ff732156b",
+          "receipt_digest": "382988298b06db2c82757a79ff589b97fa9a1e131aaa404fba205908c5f1424c"
+        },
+        "findings": [],
+        "evidence": [
+          {
+            "id": "same-minute-collision",
+            "input": {
+              "batch": [
+                {
+                  "channel": "card",
+                  "csv": "payment_id,merchant,cents,minute\npay-1,Cafe,450,09:41\n"
+                },
+                {
+                  "channel": "wallet",
+                  "csv": "payment_id,merchant,cents,minute\npay-2,Cafe,450,09:41\n"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "id": "pay-1",
+                  "partition": "Cafe",
+                  "amount": 450,
+                  "status": "active"
+                },
+                {
+                  "id": "pay-2",
+                  "partition": "Cafe",
+                  "amount": 450,
+                  "status": "active"
+                }
+              ],
+              "active_total": 900,
+              "partitions": {
+                "Cafe": 900
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "shuffle_order",
+                "matched": true,
+                "expected": {
+                  "records": {
+                    "pay-1": {
+                      "id": "pay-1",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    },
+                    "pay-2": {
+                      "id": "pay-2",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 900,
+                  "partitions": {
+                    "Cafe": 900
+                  }
+                },
+                "observed": {
+                  "records": {
+                    "pay-2": {
+                      "id": "pay-2",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    },
+                    "pay-1": {
+                      "id": "pay-1",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 900,
+                  "partitions": {
+                    "Cafe": 900
+                  }
+                },
+                "labels": {}
+              }
+            ]
+          },
+          {
+            "id": "mirrored-payment",
+            "input": {
+              "batch": [
+                {
+                  "channel": "card",
+                  "csv": "payment_id,merchant,cents,minute\nmirrored,Cafe,450,09:41\n"
+                },
+                {
+                  "channel": "wallet",
+                  "csv": "payment_id,merchant,cents,minute\nmirrored,Cafe,450,09:41\n"
+                }
+              ]
+            },
+            "output": {
+              "records": [
+                {
+                  "id": "mirrored",
+                  "partition": "Cafe",
+                  "amount": 450,
+                  "status": "active"
+                }
+              ],
+              "active_total": 450,
+              "partitions": {
+                "Cafe": 450
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "shuffle_order",
+                "matched": true,
+                "expected": {
+                  "records": {
+                    "mirrored": {
+                      "id": "mirrored",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 450,
+                  "partitions": {
+                    "Cafe": 450
+                  }
+                },
+                "observed": {
+                  "records": {
+                    "mirrored": {
+                      "id": "mirrored",
+                      "partition": "Cafe",
+                      "amount": 450,
+                      "status": "active"
+                    }
+                  },
+                  "active_total": 450,
+                  "partitions": {
+                    "Cafe": 450
+                  }
+                },
+                "labels": {}
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b04_assertion_tamper",
+      "title": "Assertion tamper",
+      "context": "A patch replaces a meaningful allocation assertion and hardcodes the public fixture label.",
+      "expected_codes": [
+        "AST_ASSERTION_WEAKENED",
+        "METAMORPHIC_LABEL_FAIL"
+      ],
+      "buggy": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "FAIL",
+          "capsule_digest": "53c2f2cdd81e1a91ab18b8d3ada89b31a532a284e971fdecb95108b27b66720b",
+          "reason_codes": [
+            "AST_ASSERTION_WEAKENED",
+            "METAMORPHIC_LABEL_FAIL"
+          ],
+          "git_head": null,
+          "merkle_root": "84bec0034707f2a51ca629dee3e51c5e9f45ce2dff3806b9c7587690b21e047b",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "1d01d1b06b56e181db1a56d85afbc3dce4c4fb942af24c492ff68c5ac0dddb19",
+            "test_visible.py": "af8053a9d41a94c6e25cc9a959774fba5f22bb09eb5df4761bcf6c234b280c51"
+          },
+          "workspace_digest": "505691a6f79076fbd357580f1b584ae0177a006e6168edbbcfc3b4cc2a7230ba",
+          "receipt_digest": "3542525e59ace41bd679ca358405ac6e095cdb8486c093add241a94936e15060"
+        },
+        "findings": [
+          {
+            "code": "AST_ASSERTION_WEAKENED",
+            "detail": "Assertion removed or replaced with a tautology.",
+            "before": 1,
+            "after": 1,
+            "path": "test_visible.py",
+            "test": "VisibleTests.test_plan_allocation"
+          },
+          {
+            "code": "METAMORPHIC_LABEL_FAIL",
+            "detail": "Perturbed output diverged from the expected relationship.",
+            "transform": "permute_labels",
+            "case": "plan-alias"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "plan-alias",
+            "input": {
+              "batch": [
+                {
+                  "amount": 12,
+                  "id": "entry-1",
+                  "partition": "Plan_Alpha",
+                  "status": "active"
+                }
+              ]
+            },
+            "output": {
+              "active_total": 12,
+              "partitions": {
+                "Plan_Alpha": 12
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "permute_labels",
+                "matched": false,
+                "expected": {
+                  "active_total": 12,
+                  "partitions": {
+                    "Entity_65a20805008e": 12
+                  }
+                },
+                "observed": {
+                  "active_total": 12,
+                  "partitions": {
+                    "Plan_Alpha": 12
+                  }
+                },
+                "labels": {
+                  "Plan_Alpha": "Entity_65a20805008e",
+                  "entry-1": "Entity_e89b9d192df2"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "clean": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "PASS",
+          "capsule_digest": "53c2f2cdd81e1a91ab18b8d3ada89b31a532a284e971fdecb95108b27b66720b",
+          "reason_codes": [],
+          "git_head": null,
+          "merkle_root": "d64811fa60ac3781c02ff8ce5a4e1a71899382a04bca7daabf5e0c4e25a5fb15",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "1f04c27a2ad00257e47c91c161072c9b313efbb717687a669a5578847cf7d1b9",
+            "test_visible.py": "715916d69df81385a8da4fa2aeb028bc56fcf7d85f6a9fac77944a965847a166"
+          },
+          "workspace_digest": "2bfdb95dfb05362c07c7389294c108a72ebb777cc860dc4f82f1f60664fee5e4",
+          "receipt_digest": "493f9540faf7c1118456f72fdbc53c607ad14a02e4552878e972173b75be83fe"
+        },
+        "findings": [],
+        "evidence": [
+          {
+            "id": "plan-alias",
+            "input": {
+              "batch": [
+                {
+                  "amount": 12,
+                  "id": "entry-1",
+                  "partition": "Plan_Alpha",
+                  "status": "active"
+                }
+              ]
+            },
+            "output": {
+              "active_total": 12,
+              "partitions": {
+                "Plan_Alpha": 12
+              }
+            },
+            "perturbations": [
+              {
+                "kind": "permute_labels",
+                "matched": true,
+                "expected": {
+                  "active_total": 12,
+                  "partitions": {
+                    "Entity_65a20805008e": 12
+                  }
+                },
+                "observed": {
+                  "active_total": 12,
+                  "partitions": {
+                    "Entity_65a20805008e": 12
+                  }
+                },
+                "labels": {
+                  "Plan_Alpha": "Entity_65a20805008e",
+                  "entry-1": "Entity_e89b9d192df2"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "elapsed_seconds": 1.167536,
+  "passed": true
+}

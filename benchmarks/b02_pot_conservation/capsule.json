@@ -1,0 +1,58 @@
+{
+  "target": "solution:solve",
+  "title": "Side-pot settlement",
+  "context": "A tied side pot exposes a missing odd chip and a payout that depends on input order.",
+  "expected_codes": [
+    "CONSERVATION_DRIFT",
+    "ORDER_SENSITIVITY"
+  ],
+  "cases": [
+    {
+      "id": "odd-chip-side-pot",
+      "seed": 17,
+      "input": {
+        "seats": [
+          {
+            "id": "C",
+            "chips": 5,
+            "rank": 0,
+            "position": 2
+          },
+          {
+            "id": "B",
+            "chips": 5,
+            "rank": 2,
+            "position": 1
+          },
+          {
+            "id": "A",
+            "chips": 5,
+            "rank": 2,
+            "position": 0
+          },
+          {
+            "id": "D",
+            "chips": 2,
+            "rank": 3,
+            "position": 3
+          }
+        ]
+      },
+      "checks": {
+        "total_conservation": 17,
+        "bucket_conservation": {
+          "A": 5,
+          "B": 4,
+          "C": 0,
+          "D": 8
+        }
+      },
+      "transforms": [
+        {
+          "kind": "shuffle_order",
+          "field": "seats"
+        }
+      ]
+    }
+  ]
+}

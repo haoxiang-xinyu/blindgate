@@ -1,0 +1,1 @@
+"""Synthetic BlindGate benchmark fixtures."""

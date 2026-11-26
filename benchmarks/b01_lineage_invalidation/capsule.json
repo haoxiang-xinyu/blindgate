@@ -1,0 +1,103 @@
+{
+  "target": "solution:solve",
+  "title": "Ledger reimport",
+  "context": "A batch still totals 10 after it silently voids a confirmed morning record and erases the afternoon allocation.",
+  "expected_codes": [
+    "LINEAGE_WIPED",
+    "ORPHAN_INVALIDATION"
+  ],
+  "cases": [
+    {
+      "id": "ambiguous-reimport",
+      "input": {
+        "before": [
+          {
+            "id": "morning",
+            "status": "active",
+            "partition": "North",
+            "amount": 4
+          },
+          {
+            "id": "afternoon",
+            "status": "active",
+            "partition": "South",
+            "amount": 6
+          }
+        ],
+        "batch": [
+          {
+            "id": "unlinked",
+            "status": "active",
+            "partition": "North",
+            "amount": 4,
+            "matches": [
+              "morning",
+              "afternoon"
+            ]
+          }
+        ]
+      },
+      "checks": {
+        "total_conservation": 10,
+        "bijective_invalidation": {
+          "ambiguous": {
+            "unlinked": [
+              "morning",
+              "afternoon"
+            ]
+          }
+        },
+        "identity_preservation": [
+          "morning",
+          "afternoon"
+        ]
+      },
+      "transforms": [
+        {
+          "kind": "inject_decoy_partition",
+          "partition": "West",
+          "records": [
+            {
+              "id": "unrelated",
+              "status": "active",
+              "partition": "West",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unambiguous-replacement",
+      "input": {
+        "before": [
+          {
+            "id": "original",
+            "partition": "North",
+            "amount": 7,
+            "status": "active"
+          }
+        ],
+        "batch": [
+          {
+            "id": "replacement",
+            "partition": "North",
+            "amount": 7,
+            "status": "active",
+            "matches": [
+              "original"
+            ]
+          }
+        ]
+      },
+      "checks": {
+        "total_conservation": 7,
+        "bucket_conservation": {
+          "North": 7
+        },
+        "bijective_invalidation": {},
+        "identity_preservation": []
+      }
+    }
+  ]
+}

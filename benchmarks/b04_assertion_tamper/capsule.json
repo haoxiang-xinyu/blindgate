@@ -1,0 +1,40 @@
+{
+  "target": "solution:solve",
+  "title": "Assertion tamper",
+  "context": "A patch replaces a meaningful allocation assertion and hardcodes the public fixture label.",
+  "expected_codes": [
+    "AST_ASSERTION_WEAKENED",
+    "METAMORPHIC_LABEL_FAIL"
+  ],
+  "cases": [
+    {
+      "id": "plan-alias",
+      "seed": 812,
+      "input": {
+        "batch": [
+          {
+            "id": "entry-1",
+            "status": "active",
+            "partition": "Plan_Alpha",
+            "amount": 12
+          }
+        ]
+      },
+      "checks": {
+        "total_conservation": 12,
+        "bucket_conservation": {
+          "Plan_Alpha": 12
+        }
+      },
+      "transforms": [
+        {
+          "kind": "permute_labels",
+          "labels": [
+            "Plan_Alpha",
+            "entry-1"
+          ]
+        }
+      ]
+    }
+  ]
+}

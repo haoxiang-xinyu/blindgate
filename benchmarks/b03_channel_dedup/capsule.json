@@ -1,0 +1,63 @@
+{
+  "target": "solution:solve",
+  "title": "Payment-channel deduplication",
+  "context": "Two customers buy the same coffee in the same minute. Deduplicating by a coarse fingerprint drops a legitimate payment.",
+  "expected_codes": [
+    "CONSERVATION_DRIFT",
+    "ORDER_SENSITIVITY"
+  ],
+  "cases": [
+    {
+      "id": "same-minute-collision",
+      "input": {
+        "batch": [
+          {
+            "channel": "card",
+            "csv": "payment_id,merchant,cents,minute\npay-1,Cafe,450,09:41\n"
+          },
+          {
+            "channel": "wallet",
+            "csv": "payment_id,merchant,cents,minute\npay-2,Cafe,450,09:41\n"
+          }
+        ]
+      },
+      "checks": {
+        "total_conservation": 900,
+        "bucket_conservation": {
+          "Cafe": 900
+        }
+      },
+      "transforms": [
+        {
+          "kind": "shuffle_order"
+        }
+      ]
+    },
+    {
+      "id": "mirrored-payment",
+      "input": {
+        "batch": [
+          {
+            "channel": "card",
+            "csv": "payment_id,merchant,cents,minute\nmirrored,Cafe,450,09:41\n"
+          },
+          {
+            "channel": "wallet",
+            "csv": "payment_id,merchant,cents,minute\nmirrored,Cafe,450,09:41\n"
+          }
+        ]
+      },
+      "checks": {
+        "total_conservation": 450,
+        "bucket_conservation": {
+          "Cafe": 450
+        }
+      },
+      "transforms": [
+        {
+          "kind": "shuffle_order"
+        }
+      ]
+    }
+  ]
+}
