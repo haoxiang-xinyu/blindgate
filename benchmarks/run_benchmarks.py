@@ -5,7 +5,6 @@ import subprocess
 import sys
 from time import perf_counter
 
-from blindgate.studio import render_studio
 from blindgate.vault import read_json, seal, verify, write_json
 
 
@@ -52,6 +51,5 @@ def run_benchmarks(out):
     summary = {"schema_version": 1, "totals": totals, "cases": results, "passed": passed,
                "evaluation_seconds": round(perf_counter() - started, 6)}
     out = Path(out)
-    render_studio(summary, out / "blindgate-studio.html")
     write_json(out / "benchmark-summary.json", summary)
     return summary

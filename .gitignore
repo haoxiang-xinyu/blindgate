@@ -3,7 +3,6 @@ __pycache__/
 *.egg-info/
 build/
 .blindgate/runs/
-dist/studio-preview-*.png
 AGENTS.md
 ARCHITECTURE-AUDIT.md
 REVIEW-ASTRA-2026-12-03.md

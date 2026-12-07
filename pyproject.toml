@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "blindgate"
-version = "0.1.0"
+version = "0.2.0"
 description = "Independent verification and metamorphic evidence for coding-agent patches"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,3 +20,6 @@ packages = ["blindgate", "benchmarks"]
 
 [tool.setuptools.package-data]
 benchmarks = ["b*/capsule.json", "b*/test_visible.py", "b*/*_patch/*.py"]
+
+[tool.setuptools.data-files]
+"share/blindgate/skills/blindgate" = ["skills/blindgate/SKILL.md"]

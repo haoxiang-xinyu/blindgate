@@ -152,6 +152,23 @@ def _run_target(snapshot, target, inputs, timeout):
     return outputs
 
 
+def summarize_for_agent(verdict, reason_codes=(), findings=None, *, source="verify"):
+    """Describe the verdict and the agent's next action."""
+    if verdict == "PASS":
+        if source == "check_receipt":
+            return "PASS: Receipt matches the sealed capsule and current workspace (fresh, not re-executed)."
+        return "PASS: Independent verification checks passed and the receipt is bound to the current workspace."
+    if verdict == "FAIL":
+        codes = sorted(set(reason_codes or (item["code"] for item in findings or ())))
+        blocked = f"Blocked by [{', '.join(codes)}]" if codes else "Blocked by verification findings"
+        return f"FAIL: {blocked}. Do not merge; fix the failing invariants/assertions and re-verify."
+    if verdict == "STALE":
+        return "STALE: Workspace changed since receipt was issued; re-run blindgate verify."
+    if verdict == "NOT_RUN":
+        return "NOT_RUN: Verification did not complete; inspect findings or operational error and re-run."
+    raise ValueError(f"unknown verdict: {verdict}")
+
+
 def verify(workspace, capsule, key, timeout=5):
     if not 0 < timeout < float("inf"):
         raise ValueError("timeout must be positive and finite")
@@ -205,4 +222,5 @@ def verify(workspace, capsule, key, timeout=5):
         else:
             verdict = "NOT_RUN" if findings else "PASS"
     receipt = make_receipt(snapshot, verdict, sha256(canonical_json(capsule)), findings)
-    return {"receipt": receipt, "findings": findings, "evidence": evidence}
+    return {"receipt": receipt, "findings": findings, "evidence": evidence,
+            "summary_for_agent": summarize_for_agent(verdict, receipt["reason_codes"])}

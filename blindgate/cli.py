@@ -9,8 +9,7 @@ import tempfile
 
 from . import __version__
 from .merkle import check_receipt
-from .studio import render_studio
-from .vault import read_json, read_key, seal, verify, write_json
+from .vault import read_json, read_key, seal, summarize_for_agent, verify, write_json
 
 
 EXIT = {"PASS": 0, "FAIL": 1, "STALE": 2, "NOT_RUN": 3}
@@ -74,9 +73,7 @@ def _parser():
     receipt.add_argument("receipt")
     receipt.add_argument("--workspace", default=".")
 
-    studio = commands.add_parser("studio", help="render a summary or verification report")
-    studio.add_argument("report")
-    studio.add_argument("--out", default="dist/blindgate-studio.html")
+    receipt.add_argument("--json", action="store_true", help="include an agent summary in JSON output")
 
     benchmark = commands.add_parser("benchmark", help="run all synthetic cases")
     benchmark.add_argument("--out", default="dist")
@@ -101,10 +98,12 @@ def main(argv=None):
             return EXIT[result["receipt"]["verdict"]]
         elif args.command == "check-receipt":
             verdict = check_receipt(read_json(args.receipt), args.workspace)
-            print(verdict)
+            if args.json:
+                print(json.dumps({"verdict": verdict,
+                                  "summary_for_agent": summarize_for_agent(verdict, source="check_receipt")}))
+            else:
+                print(verdict)
             return EXIT[verdict]
-        elif args.command == "studio":
-            render_studio(read_json(args.report), Path(args.out))
         elif args.command == "benchmark":
             from benchmarks.run_benchmarks import run_benchmarks
             summary = run_benchmarks(args.out)

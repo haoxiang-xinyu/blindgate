@@ -7,8 +7,7 @@ import traceback
 
 from . import __version__
 from .merkle import check_receipt
-from .studio import render_studio
-from .vault import read_json, read_key, seal, verify, write_json
+from .vault import read_json, read_key, seal, summarize_for_agent, verify, write_json
 
 
 PROTOCOLS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
@@ -17,20 +16,17 @@ DEFAULT_PROTOCOL = "2025-11-25"
 
 def _seal(config, key_file, out):
     write_json(out, seal(read_json(config), read_key(key_file)))
-    return {"path": out}
+    return {"path": out, "summary_for_agent":
+            f"SEALED: Capsule written to {out}; keep key_file and capsule outside the candidate workspace."}
 
 
-def _verify(workspace, capsule, key_file):
-    return verify(workspace, read_json(capsule), read_key(key_file))
+def _verify(workspace, capsule, key_file, timeout=5.0):
+    return verify(workspace, read_json(capsule), read_key(key_file), timeout=timeout)
 
 
 def _check(receipt, workspace):
-    return {"verdict": check_receipt(read_json(receipt), workspace)}
-
-
-def _studio(report, out):
-    render_studio(read_json(report), out)
-    return {"path": out}
+    verdict = check_receipt(read_json(receipt), workspace)
+    return {"verdict": verdict, "summary_for_agent": summarize_for_agent(verdict, source="check_receipt")}
 
 
 TOOLS = {
@@ -39,7 +35,6 @@ TOOLS = {
                          ("workspace", "capsule", "key_file")),
     "blindgate_check_receipt": (_check, "Check the verdict and freshness of a receipt.",
                                 ("receipt", "workspace")),
-    "blindgate_studio": (_studio, "Render an offline HTML report.", ("report", "out")),
 }
 
 
@@ -50,11 +45,15 @@ class RpcError(Exception):
 
 
 def _list_tools():
-    return {"tools": [
-        {"name": name, "description": description,
-         "inputSchema": {"type": "object", "properties": {field: {"type": "string"} for field in fields},
-                         "required": list(fields), "additionalProperties": False}}
-        for name, (_, description, fields) in TOOLS.items()]}
+    tools = []
+    for name, (function, description, fields) in TOOLS.items():
+        properties = {field: {"type": "string"} for field in fields}
+        if function is _verify:
+            properties["timeout"] = {"type": "number", "exclusiveMinimum": 0}
+        tools.append({"name": name, "description": description,
+                      "inputSchema": {"type": "object", "properties": properties,
+                                      "required": list(fields), "additionalProperties": False}})
+    return {"tools": tools}
 
 
 def _call(params):
@@ -63,9 +62,15 @@ def _call(params):
         raise RpcError(-32602, "Unknown tool")
     function, _, fields = TOOLS[name]
     arguments = params.get("arguments", {})
-    if not isinstance(arguments, dict) or arguments.keys() != set(fields) or not all(
-            isinstance(value, str) for value in arguments.values()):
+    if not isinstance(arguments, dict) or not all(isinstance(arguments.get(field), str) for field in fields):
         raise RpcError(-32602, "Invalid tool arguments")
+    optional = {"timeout"} if function is _verify else set()
+    if arguments.keys() - fields - optional:
+        raise RpcError(-32602, "Invalid tool arguments")
+    if "timeout" in arguments:
+        timeout = arguments["timeout"]
+        if type(timeout) not in (int, float) or not 0 < timeout <= sys.float_info.max:
+            raise RpcError(-32602, "Invalid tool arguments")
     try:
         result = function(**arguments)
     except (OSError, ValueError, KeyError, TypeError, SyntaxError, AttributeError) as error:

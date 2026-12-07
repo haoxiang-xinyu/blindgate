@@ -1,4 +1,4 @@
-# BlindGate Specification / 技术规格 (v0.1.0)
+# BlindGate Specification / 技术规格 (AI-Native v0.2.0)
 
 ## Verification contract / 验证约定
 
@@ -25,18 +25,28 @@ The Merkle manifest hashes live regular files by relative path and raw bytes, in
 
 CLI verify requires distinct destinations outside the workspace or below the excluded runs subtree. Existing aliases of the key, capsule or another output are rejected, as are output paths that contain one another. Each JSON artifact is atomically replaced. CLI diagnostics use the interpreter's standard error encoding. `verify` and `check-receipt` use exit codes `0 PASS`, `1 FAIL`, `2 STALE`, `3 NOT_RUN` or operational error.
 
-The MCP service reads newline-delimited binary UTF-8 JSON-RPC with LF or CRLF and a 1 MiB request limit. Tools become available after `initialize` and `notifications/initialized`. The negotiated 2025-03-26 protocol also accepts request batches. The four tools are `blindgate_seal`, `blindgate_verify`, `blindgate_check_receipt`, and `blindgate_studio`.
+The verification report adds a deterministic top-level `summary_for_agent`. Failure summaries list receipt reason codes when available. The receipt schema and digest input retain their v1 contract. CLI `verify` emits the full report on stdout by default. With `--report`, it writes the full report to the given path and emits the standalone receipt on stdout. `check-receipt` emits a plain verdict by default, with `--json` emitting an object with `verdict` and `summary_for_agent`.
 
-Studio renders standalone reports and benchmark summaries into offline HTML. Case navigation and perturbation selectors use the supplied data. Python prepares exact numeric display and ledger comparisons before browser parsing. Receipt verdicts and oracle matches remain authoritative.
+`python -m blindgate mcp` serves newline-delimited binary UTF-8 JSON-RPC over stdio with LF or CRLF and a 1 MiB request limit. Tools become available after `initialize` and `notifications/initialized`. The negotiated 2025-03-26 protocol also accepts request batches. The server exposes exactly three tools.
 
-回执绑定现场文件原始字节、可选 Git HEAD 和胶囊摘要。单字节变更返回 `STALE`。CLI 检查输出路径并原子写入。MCP 以 UTF-8 按行传输，初始化后开放工具。Studio 可离线切换案例、查阅报表或账本差异及回执。
+| Tool | Required string arguments | Optional arguments | Payload |
+| --- | --- | --- | --- |
+| `blindgate_seal` | `config`, `key_file`, `out` | | Capsule path and agent summary |
+| `blindgate_verify` | `workspace`, `capsule`, `key_file` | `timeout` in seconds (default `5.0`) | Verification report with agent summary |
+| `blindgate_check_receipt` | `receipt`, `workspace` | | Verdict and agent summary |
+
+`timeout` consumes a positive finite JSON number. Invalid arguments, including booleans and unknown keys, return JSON-RPC error `-32602` for syntactically valid requests. Successful tool payloads expose `summary_for_agent`.
+
+v0.2.0 removes HTML Studio. Evidence is available in verification JSON reports and `dist/benchmark-summary.json`. The bundled [Agent Skill](skills/blindgate/SKILL.md) describes the CLI workflow and MCP setup.
+
+回执绑定现场文件原始字节、可选 Git HEAD 和胶囊摘要。单字节变更返回 `STALE`。CLI 检查输出路径并原子写入。验证报告的顶层和 `check-receipt --json` 均提供 `summary_for_agent`。MCP 以 UTF-8 按行传输，初始化后开放三个工具，验证工具支持可选执行时限 `timeout`。v0.2.0 移除了 HTML Studio，检查证据保存在 JSON 中。
 
 The referee keeps the key, capsule and issued receipt in trusted storage. Worker code runs with the caller's OS privileges. Use an external isolation boundary for untrusted candidates and keep the path-based MCP service within the referee environment.
 
 ## Release checks / 发布验收
 
 1. `python -m unittest discover -s tests -v` verifies execution isolation, test integrity, exact amounts, receipt freshness, CLI output placement, and binary MCP.
-2. `python -m blindgate benchmark --out dist/` must finish in under 5.0 seconds from process launch to exit, including both artifact writes. Each buggy candidate passes its visible tests and fails with exactly the configured codes. Each clean candidate passes both.
+2. `python -m blindgate benchmark --out dist/` must finish in under 5.0 seconds from process launch to exit, including the JSON artifact write. Each buggy candidate passes its visible tests and fails with exactly the configured codes. Each clean candidate passes both.
 
 The unittest suite measures the benchmark process wall time for the release gate. The CLI and summary report `evaluation_seconds` for in-process evaluation before artifact generation. The summary's `passed` field reports the verdict checks.
 
@@ -48,4 +58,4 @@ The unittest suite measures the benchmark process wall time for the release gate
 | b04 Assertion tamper | `AST_ASSERTION_WEAKENED`, `METAMORPHIC_LABEL_FAIL` |
 | b05 GAAP section order | `LABEL_VARIANT_SENSITIVITY`, `SECTION_ORDER_SENSITIVITY` |
 
-五组缺陷版本均通过公开测试、均命中配置中的精确原因码，五组修复版本全部通过。计时包含进程启动及两个产物的写入。
+五组缺陷版本均通过公开测试、均命中配置中的精确原因码，五组修复版本全部通过。计时包含进程启动及 JSON 产物的写入。

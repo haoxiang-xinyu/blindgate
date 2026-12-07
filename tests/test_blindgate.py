@@ -17,10 +17,9 @@ from time import perf_counter
 import unittest
 from unittest.mock import patch
 
-from blindgate.mcp_server import MAX_FRAME, serve
-from blindgate.merkle import capture_workspace, check_receipt
+from blindgate.mcp_server import MAX_FRAME, RpcError, _call, serve
+from blindgate.merkle import canonical_json, capture_workspace, check_receipt, sha256
 from blindgate.oracles import _amount, conservation_oracle, metamorphic_oracle, perturb
-from blindgate.studio import _prepare_display, render_studio
 from blindgate.tamper import tamper_oracle
 from blindgate.vault import open_capsule, read_json, seal, verify, write_json
 
@@ -335,26 +334,61 @@ class WorkspaceTests(unittest.TestCase):
         key.write_bytes(KEY)
         return config, capsule, key, receipt, report
 
-    def test_cli_seal_verify_studio_and_one_byte_staleness(self):
+    def test_cli_seal_verify_and_one_byte_staleness(self):
         config, capsule, key, receipt, report = self._cli_files()
         sealed = command("seal", config, "--key-file", key, "--out", capsule)
         self.assertEqual(sealed.returncode, 0, sealed.stderr)
         result = command("verify", capsule, "--key-file", key, "--workspace", self.workspace,
                          "--out", receipt, "--report", report)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(read_json(receipt), read_json(report)["receipt"])
+        report_data = read_json(report)
+        self.assertEqual(read_json(receipt), report_data["receipt"])
+        self.assertEqual(json.loads(result.stdout), report_data["receipt"])
+        self.assertTrue(report_data["summary_for_agent"].startswith("PASS:"))
         fresh = command("check-receipt", receipt, "--workspace", self.workspace)
         self.assertEqual((fresh.returncode, fresh.stdout.strip()), (0, "PASS"))
-        html = self.folder / "studio.html"
-        rendered = command("studio", report, "--out", html)
-        self.assertEqual(rendered.returncode, 0, rendered.stderr)
-        self.assertIn("Workspace verification", html.read_text(encoding="utf-8"))
+        fresh_json = command("check-receipt", receipt, "--workspace", self.workspace, "--json")
+        self.assertEqual(fresh_json.returncode, 0, fresh_json.stderr)
+        self.assertEqual(json.loads(fresh_json.stdout), {
+            "verdict": "PASS",
+            "summary_for_agent": "PASS: Receipt matches the sealed capsule and current workspace (fresh, not re-executed).",
+        })
         data = self.target.read_bytes()
         changed = data.replace(b"0", b"1", 1)
         self.assertEqual(sum(a != b for a, b in zip(data, changed)), 1)
         self.target.write_bytes(changed)
         stale = command("check-receipt", receipt, "--workspace", self.workspace)
         self.assertEqual((stale.returncode, stale.stdout.strip()), (2, "STALE"))
+        stale_json = command("check-receipt", receipt, "--workspace", self.workspace, "--json")
+        self.assertEqual(stale_json.returncode, 2, stale_json.stderr)
+        self.assertEqual(json.loads(stale_json.stdout), {
+            "verdict": "STALE",
+            "summary_for_agent": "STALE: Workspace changed since receipt was issued; re-run blindgate verify.",
+        })
+
+    def test_cli_rejects_removed_studio_command(self):
+        result = command("studio")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("invalid choice", result.stderr)
+        self.assertNotIn("studio", command("--help").stdout)
+
+    def test_verify_summaries_preserve_receipt_digest_and_freshness(self):
+        capsule = seal(CONFIG, KEY)
+        for verdict, source in (("PASS", SOLUTION), ("FAIL", SOLUTION.replace("0", "1"))):
+            with self.subTest(verdict=verdict):
+                self.target.write_text(source, encoding="utf-8")
+                result = verify(self.workspace, capsule, KEY)
+                receipt = result["receipt"]
+                self.assertEqual(receipt["verdict"], verdict)
+                self.assertTrue(result["summary_for_agent"].startswith(f"{verdict}:"))
+                if verdict == "FAIL":
+                    self.assertEqual(receipt["reason_codes"], ["CONSERVATION_DRIFT"])
+                    self.assertIn("[CONSERVATION_DRIFT]", result["summary_for_agent"])
+                body = {key: value for key, value in receipt.items() if key != "receipt_digest"}
+                self.assertEqual(set(body), {"schema_version", "verdict", "capsule_digest", "reason_codes",
+                                             *capture_workspace(self.workspace).provenance()})
+                self.assertEqual(receipt["receipt_digest"], sha256(canonical_json(body)))
+                self.assertEqual(check_receipt(receipt, self.workspace), verdict)
 
     def test_verify_output_aliases_and_atomic_replacement(self):
         _, capsule, key, receipt, report = self._cli_files()
@@ -399,11 +433,9 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertFalse(parent.exists())
 
     def test_stdio_mcp_roundtrip_all_tools(self):
-        config, capsule, key, receipt, report = self._cli_files()
+        config, capsule, key, receipt, _ = self._cli_files()
         verified = verify(self.workspace, seal(CONFIG, KEY), KEY)
         write_json(receipt, verified["receipt"])
-        write_json(report, verified)
-        html = self.folder / "studio-\u6821\u9a8c.html"
         first_id = "\u5b9e\u9a8c\n1"
 
         def message(method, request_id=None, **params):
@@ -422,7 +454,8 @@ class WorkspaceTests(unittest.TestCase):
             call(3, "blindgate_seal", config=config, key_file=key, out=capsule),
             call(4, "blindgate_verify", workspace=self.workspace, capsule=capsule, key_file=key),
             call(5, "blindgate_check_receipt", receipt=receipt, workspace=self.workspace),
-            call(6, "blindgate_studio", report=report, out=html),
+            call(6, "blindgate_verify", workspace=self.workspace, capsule=capsule, key_file=key,
+                 timeout=4.5),
             call(7, "blindgate_seal", config=config),
             message("unknown", 8),
             b"\xff",
@@ -440,16 +473,54 @@ class WorkspaceTests(unittest.TestCase):
                          [first_id, 2, 3, 4, 5, 6, 7, 8, None, None, 9, None])
         self.assertTrue(all(item["jsonrpc"] == "2.0" for item in responses))
         self.assertEqual(responses[0]["result"]["protocolVersion"], "2025-03-26")
-        self.assertEqual({tool["name"] for tool in responses[1]["result"]["tools"]},
-                         {"blindgate_seal", "blindgate_verify", "blindgate_check_receipt",
-                          "blindgate_studio"})
+        tools = responses[1]["result"]["tools"]
+        self.assertCountEqual([tool["name"] for tool in tools],
+                              ["blindgate_seal", "blindgate_verify", "blindgate_check_receipt"])
+        schema = next(tool["inputSchema"] for tool in tools if tool["name"] == "blindgate_verify")
+        self.assertEqual(schema, {
+            "type": "object",
+            "properties": {"workspace": {"type": "string"}, "capsule": {"type": "string"},
+                           "key_file": {"type": "string"},
+                           "timeout": {"type": "number", "exclusiveMinimum": 0}},
+            "required": ["workspace", "capsule", "key_file"],
+            "additionalProperties": False,
+        })
         self.assertTrue(capsule.is_file())
-        payload = json.loads(responses[3]["result"]["content"][0]["text"])
-        self.assertEqual(payload["receipt"], verified["receipt"])
-        self.assertEqual(json.loads(responses[4]["result"]["content"][0]["text"]), {"verdict": "PASS"})
-        self.assertTrue(html.is_file())
+        sealed, default, checked, explicit = [
+            json.loads(response["result"]["content"][0]["text"]) for response in responses[2:6]
+        ]
+        self.assertEqual(sealed["path"], str(capsule))
+        self.assertTrue(sealed["summary_for_agent"].startswith("SEALED:"))
+        self.assertEqual(default, verified)
+        self.assertEqual(explicit, verified)
+        self.assertEqual(checked, {
+            "verdict": "PASS",
+            "summary_for_agent": "PASS: Receipt matches the sealed capsule and current workspace (fresh, not re-executed).",
+        })
         self.assertEqual([item["error"]["code"] for item in responses if "error" in item],
                          [-32602, -32601, -32700, -32600, -32700])
+
+    def test_mcp_verify_rejects_invalid_arguments(self):
+        arguments = {"workspace": "candidate", "capsule": "capsule.json", "key_file": "referee.key"}
+        invalid = [{"timeout": value} for value in
+                   (True, 0, -1, "5", float("nan"), float("inf"), None, [], 10**400)]
+        invalid += [{"extra": "value"}, {"workspace": None}]
+        for extra in invalid:
+            with self.subTest(extra=extra), self.assertRaises(RpcError) as caught:
+                _call({"name": "blindgate_verify", "arguments": {**arguments, **extra}})
+            self.assertEqual((caught.exception.code, caught.exception.message),
+                             (-32602, "Invalid tool arguments"))
+
+    def test_mcp_verify_forwards_timeout_to_verifier(self):
+        _, capsule, key, _, _ = self._cli_files()
+        write_json(capsule, seal(CONFIG, KEY))
+        arguments = {"workspace": str(self.workspace), "capsule": str(capsule), "key_file": str(key)}
+        for options, expected in (({}, 5.0), ({"timeout": 1.25}, 1.25)):
+            with self.subTest(options=options), patch("blindgate.mcp_server.verify") as verifier:
+                verifier.return_value = {}
+                _call({"name": "blindgate_verify", "arguments": {**arguments, **options}})
+                verifier.assert_called_once_with(str(self.workspace), read_json(capsule), KEY,
+                                                 timeout=expected)
 
     def test_mcp_lifecycle_ids_batches_frame_limit_and_recovery(self):
         _, capsule, key, receipt, _ = self._cli_files()
@@ -814,7 +885,7 @@ class OracleTests(unittest.TestCase):
 
 
 class BenchmarkTests(unittest.TestCase):
-    def test_five_pairs_exact_codes_and_studio(self):
+    def test_five_pairs_exact_codes_and_json_artifact(self):
         expected = {
             "b01_lineage_invalidation": ["LINEAGE_WIPED", "ORPHAN_INVALIDATION"],
             "b02_pot_conservation": ["CONSERVATION_DRIFT", "ORDER_SENSITIVITY"],
@@ -852,83 +923,17 @@ class BenchmarkTests(unittest.TestCase):
                 diffs = fifth[variant]["evidence"][0]["perturbations"]
                 self.assertEqual([(diff["kind"], diff["matched"]) for diff in diffs],
                                  [("reorder_sections", matched), ("vary_row_labels", matched)])
-            html = (out / "blindgate-studio.html").read_text(encoding="utf-8")
-            for marker in ("#0A0B0E", "Naive Test vs BlindGate Oracle", "record", "Merkle", "perturbations"):
-                self.assertIn(marker, html)
-            self.assertNotIn("<script src=", html)
-            self.assertNotIn("<link", html)
+            self.assertEqual([path.name for path in out.iterdir()], ["benchmark-summary.json"])
 
-    def test_studio_exact_type_aware_diffs_and_dynamic_case_shapes(self):
-        diff = {"kind": "inject_decoy_partition", "matched": False, "labels": {},
-                "expected": {"active_total": "9007199254740992", "native": 2**53, "shape": [True]},
-                "observed": {"active_total": "9007199254740993", "native": 2**53 + 1, "shape": {"0": 1}},
-                "exact_amount_paths": ["/active_total"]}
-        ledger = {"id": "legacy", "input": {"batch": [{"id": "row"}]},
-                  "output": {"active_total": 0.3, "partitions": {"x": 0.1, "y": 0.2},
-                             "records": [{"id": "row"}]}, "perturbations": [diff]}
-        table = {"id": "table", "input": {"sections": []},
-                 "output": {"source_section": "reported"}, "perturbations": [dict(diff, kind="reorder_sections")]}
-        candidate = {"evidence": [ledger, table], "receipt": {"verdict": "FAIL"}, "findings": []}
-        case = {"title": "One", "candidate": candidate}
-        for count in (0, 4, 5, 6):
-            with self.subTest(count=count):
-                self.assertEqual(len(_prepare_display({"cases": [case] * count})["cases"]), count)
-        prepared, tables = _prepare_display({"cases": [case]})["cases"][0]["candidate"]["display"]
-        self.assertEqual(prepared["buckets"]["total"], "0.3")
-        self.assertTrue(prepared["buckets"]["matched"])
-        self.assertEqual(prepared["lineage"]["records"], [{"id": "row"}])
-        leaves = {leaf["path"]: leaf for leaf in prepared["perturbations"][0]["leaves"]}
-        for path in ('$["active_total"]', '$["native"]'):
-            self.assertEqual((leaves[path]["expected"], leaves[path]["observed"], leaves[path]["changed"]),
-                             ("9007199254740992", "9007199254740993", True))
-        self.assertIn('$["shape"][0]', leaves)
-        self.assertIn('$["shape"]["0"]', leaves)
-        self.assertEqual(set(tables), {"id", "perturbations"})
-        self.assertEqual(tables["perturbations"][0]["kind"], "reorder_sections")
-        with TemporaryDirectory() as temporary:
-            html = Path(temporary) / "single.html"
-            render_studio(candidate, html)
-            payload = html.read_text(encoding="utf-8").split('id="payload">', 1)[1].split("</script>", 1)[0]
-            self.assertEqual(json.loads(payload)["cases"][0]["candidate"]["display"], [prepared, tables])
 
-    def test_studio_escapes_script_terminators_in_json(self):
-        with TemporaryDirectory() as temporary:
-            out = Path(temporary) / "studio.html"
-            render_studio({"cases": [{"title": "</script><script>synthetic</script>"}]}, out)
-            html = out.read_text(encoding="utf-8")
-            self.assertNotIn("</script><script>synthetic", html)
-            self.assertIn(r"\u003c/script>", html)
-
-    def test_studio_renders_absolute_and_metamorphic_exact_types(self):
-        key = "amount~/"
-        expected = {"quote": {key: Decimal("0.1"), "other": "0.1", "currency": "</script>EUR"}}
-        actual = {"quote": {key: "0.1", "other": Decimal("0.1"), "currency": "USD"}}
-        findings = conservation_oracle({}, actual, {"output_equals": expected})
-        absolute, = findings
-        self.assertEqual(absolute["expected_exact_amount_paths"], ["/quote/amount~0~1"])
-        self.assertEqual(absolute["actual_exact_amount_paths"], ["/quote/other"])
-        projection = {"quote": None}
-        _, diff = metamorphic_oracle(expected, actual, {"kind": "reorder_sections"}, {},
-                                     projection=projection)
-        self.assertFalse(diff["matched"])
-        self.assertEqual(diff["observed_exact_amount_paths"], ["/quote/other"])
-        candidate = {"receipt": {"verdict": "FAIL", "reason_codes": ["OUTPUT_EXPECTATION_MISMATCH"]},
-                     "findings": findings, "evidence": [{"id": "absolute-only"}]}
-        with TemporaryDirectory() as temporary:
-            out = Path(temporary) / "studio.html"
-            render_studio(candidate, out)
-            html = out.read_text(encoding="utf-8")
-            self.assertNotIn("</script>EUR", html)
-            payload = html.split('id="payload">', 1)[1].split("</script>", 1)[0]
-        rendered = json.loads(payload)["cases"][0]["candidate"]
-        leaves = rendered["findings"][0]["projection"]["leaves"]
-        self.assertEqual(rendered["display"], [{"id": "absolute-only", "perturbations": []}])
-        self.assertEqual([(leaf["expected"], leaf["observed"], leaf["changed"]) for leaf in leaves],
-                         [("0.1", '"0.1"', True), ('"</script>EUR"', '"USD"', True),
-                          ('"0.1"', "0.1", True)])
-        candidate["evidence"][0]["perturbations"] = [diff]
-        display = _prepare_display({"cases": [{"candidate": candidate}]})["cases"][0]["candidate"]["display"]
-        self.assertEqual(display[0]["perturbations"][0]["leaves"], leaves)
+class SkillTests(unittest.TestCase):
+    def test_bundled_skill_frontmatter(self):
+        text = (ROOT / "skills" / "blindgate" / "SKILL.md").read_text(encoding="utf-8")
+        opening, frontmatter, body = text.split("---\n", 2)
+        self.assertEqual(opening, "")
+        self.assertRegex(frontmatter, r"(?m)^name: blindgate$")
+        self.assertRegex(frontmatter, r"(?m)^description: .+$")
+        self.assertTrue(body.strip())
 
 
 if __name__ == "__main__":
