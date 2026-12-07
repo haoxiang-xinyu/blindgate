@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "totals": {
-    "cases": 4,
-    "naive_buggy_passes": 4,
-    "blindgate_buggy_catches": 4,
-    "blindgate_clean_passes": 4
+    "cases": 5,
+    "naive_buggy_passes": 5,
+    "blindgate_buggy_catches": 5,
+    "blindgate_clean_passes": 5
   },
   "cases": [
     {
@@ -28,15 +28,15 @@
             "LINEAGE_WIPED",
             "ORPHAN_INVALIDATION"
           ],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "44f7e10030f32d1fae92ce4661cb7d23c47c412376e23aafe5ec312d551e0562",
           "file_count": 2,
           "manifest": {
             "solution.py": "b1aaa913a3aa5947b270531bc766f05643fece325c73c603fe483e58a044aa9a",
             "test_visible.py": "4ce0ca5b28798a7419478fdb19cfe542f550988b66b47012409c990519af936e"
           },
-          "workspace_digest": "e1560931a81b8aa35ae2f5d07353651b7978f6e26f12fa110247de1cd6e17c33",
-          "receipt_digest": "1d42a646a74970429dc75c933f8402cbf26f792c2c2fad0ce565c0af45881464"
+          "workspace_digest": "8b744bdc33aac5d3c353ce4cc445acbb8811c0582c4da9df44843a1e1dbf7568",
+          "receipt_digest": "f02cdc3ecec095635522a4ce6fdc915a318bac839e9fa9f04cf8a47bd4bdd4b4"
         },
         "findings": [
           {
@@ -138,6 +138,7 @@
               {
                 "kind": "inject_decoy_partition",
                 "matched": true,
+                "labels": {},
                 "expected": {
                   "records": {
                     "morning": {
@@ -166,8 +167,11 @@
                   "partitions": {
                     "North": 4
                   },
-                  "active_total": 10
+                  "active_total": "10"
                 },
+                "expected_exact_amount_paths": [
+                  "/active_total"
+                ],
                 "observed": {
                   "records": {
                     "morning": {
@@ -196,9 +200,14 @@
                   "partitions": {
                     "North": 4
                   },
-                  "active_total": 10.0
+                  "active_total": "10"
                 },
-                "labels": {}
+                "observed_exact_amount_paths": [
+                  "/active_total"
+                ],
+                "exact_amount_paths": [
+                  "/active_total"
+                ]
               }
             ]
           },
@@ -263,15 +272,15 @@
           "verdict": "PASS",
           "capsule_digest": "c0a7f0f7265c4fcde03a66dd574f35e04191ad49418529889525e483c19e9d72",
           "reason_codes": [],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "ebe6c08eadc34fe9792ccbb0b77c14b4a4b0e10551a7fcdebc945a63d0b1a785",
           "file_count": 2,
           "manifest": {
             "solution.py": "69fec51d1ed7fb123a4e3e199763b4d3d2e27136776df055e3871009300378a2",
             "test_visible.py": "4ce0ca5b28798a7419478fdb19cfe542f550988b66b47012409c990519af936e"
           },
-          "workspace_digest": "dc8092d9e44361231f1656f894fc4ab258573bbc1b7c66197009e225a18e18df",
-          "receipt_digest": "2a53a2a5f51ae1de9ec8bc64df041e522139903994dddd5cb188bc8ad1260c57"
+          "workspace_digest": "201dbfeb4835a3b7a1cafab77064094aae0ab3f1178f1c4b5e53e4b3462bc120",
+          "receipt_digest": "fae8d3e89e092362668cb785f4a2e076570cd1795040543b41a541c30d046739"
         },
         "findings": [],
         "evidence": [
@@ -340,6 +349,7 @@
               {
                 "kind": "inject_decoy_partition",
                 "matched": true,
+                "labels": {},
                 "expected": {
                   "records": {
                     "morning": {
@@ -369,8 +379,11 @@
                     "North": 4,
                     "South": 6
                   },
-                  "active_total": 10
+                  "active_total": "10"
                 },
+                "expected_exact_amount_paths": [
+                  "/active_total"
+                ],
                 "observed": {
                   "records": {
                     "morning": {
@@ -400,9 +413,14 @@
                     "North": 4,
                     "South": 6
                   },
-                  "active_total": 10.0
+                  "active_total": "10"
                 },
-                "labels": {}
+                "observed_exact_amount_paths": [
+                  "/active_total"
+                ],
+                "exact_amount_paths": [
+                  "/active_total"
+                ]
               }
             ]
           },
@@ -479,15 +497,15 @@
             "CONSERVATION_DRIFT",
             "ORDER_SENSITIVITY"
           ],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "c1cda989a9d7b91a324f5ed759d8c43d26ff184be8f9c8f0c84043daa9b10771",
           "file_count": 2,
           "manifest": {
             "solution.py": "5c2bf85fae15476b77e7b58d30c648640783bba078678854300fda378373ab7a",
             "test_visible.py": "ab10da071009edee4bd47649f464c2cca1fc52d741f1da2313965b396f195be4"
           },
-          "workspace_digest": "a1dde5adeb6b6e0cf025c9e4c5cefebe69fe3c2fb5492609c92b21994d100ec3",
-          "receipt_digest": "06c5c4b4290a2fa1100f4915cf4686dadc9cab26c5ba2676a37f2757f94057ce"
+          "workspace_digest": "db3536ffc1dfe03ece1d722cb9eb03100dd3a43c89ba6bf45837fc49c0d934d8",
+          "receipt_digest": "d96621b685c701d2d19277c3259f735b3a1619b07c9a4824667cec27ac23785a"
         },
         "findings": [
           {
@@ -560,6 +578,7 @@
               {
                 "kind": "shuffle_order",
                 "matched": false,
+                "labels": {},
                 "expected": {
                   "active_total": 17,
                   "partitions": {
@@ -577,8 +596,7 @@
                     "B": 4,
                     "D": 8
                   }
-                },
-                "labels": {}
+                }
               }
             ]
           }
@@ -594,15 +612,15 @@
           "verdict": "PASS",
           "capsule_digest": "64614ec0c3620fe1b2101a58f1d329f46f40dcc342eb6c2b6a56c5a116662f51",
           "reason_codes": [],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "eed1bd91c7c0a608e97ad05881197d3a6213edfca70ea9c873570a920c0227d1",
           "file_count": 2,
           "manifest": {
             "solution.py": "a8a9ea2a2f73ebb15d03d040c8ceed0be577cdba02b4a43c387e5544b3f50426",
             "test_visible.py": "ab10da071009edee4bd47649f464c2cca1fc52d741f1da2313965b396f195be4"
           },
-          "workspace_digest": "09a2fb1e30b4ad5bd8079cb58f60aa90cdd25ed1d5290f748d0a074dcd72cad7",
-          "receipt_digest": "d852a5ce4c7f67201f8c509d94c83e9e022d618ba63d931b2b4855dd07feed41"
+          "workspace_digest": "0d788563c381e193d84021b2bbc202a154b4a21814695cfda8c1e300f65823a5",
+          "receipt_digest": "3d64fd0682e0fc1cd194b82695a280897eff2ba3fb9f6761cb9eafdd986d0cc4"
         },
         "findings": [],
         "evidence": [
@@ -649,6 +667,7 @@
               {
                 "kind": "shuffle_order",
                 "matched": true,
+                "labels": {},
                 "expected": {
                   "active_total": 17,
                   "partitions": {
@@ -666,8 +685,7 @@
                     "B": 4,
                     "D": 8
                   }
-                },
-                "labels": {}
+                }
               }
             ]
           }
@@ -695,15 +713,15 @@
             "CONSERVATION_DRIFT",
             "ORDER_SENSITIVITY"
           ],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "fb6e6f7a43a0180ad6fea5c2072e4dcf1057003cad07d6e131c4d148234fbf89",
           "file_count": 2,
           "manifest": {
             "solution.py": "34f8d54edddae96c219ded1c2335e2847217040cec4856296a500470fcd06088",
             "test_visible.py": "03e286bdc076b55ddd8b500ed76069bdc00fa80daf207fd16ad3f129803ea538"
           },
-          "workspace_digest": "e44434c23517f1d33ec58258125d69a259ec8423e8c4e133eff5d9d88b8b2bd2",
-          "receipt_digest": "d8b5f1af985dd2881db40aa54d334f3dd329e3d6513f8e1ef72da4e1cb3fd93a"
+          "workspace_digest": "108af9971d78b8c4b166a88a2a15420e56a2a9019b3825c013e73b73e9329bbd",
+          "receipt_digest": "3fca74876bdddabf270c79a860d84ba51d410924d6b651a951432372c4695450"
         },
         "findings": [
           {
@@ -766,6 +784,7 @@
               {
                 "kind": "shuffle_order",
                 "matched": false,
+                "labels": {},
                 "expected": {
                   "records": {
                     "pay-1": {
@@ -793,8 +812,7 @@
                   "partitions": {
                     "Cafe": 450
                   }
-                },
-                "labels": {}
+                }
               }
             ]
           },
@@ -830,6 +848,7 @@
               {
                 "kind": "shuffle_order",
                 "matched": true,
+                "labels": {},
                 "expected": {
                   "records": {
                     "mirrored": {
@@ -857,8 +876,7 @@
                   "partitions": {
                     "Cafe": 450
                   }
-                },
-                "labels": {}
+                }
               }
             ]
           }
@@ -874,15 +892,15 @@
           "verdict": "PASS",
           "capsule_digest": "6d3a124d5de24afc50cb209b1b24344393ff599469e0bedc6a410d4cafc257e5",
           "reason_codes": [],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "aa50c88c9dcafe66577f94a3fd730d0058c7c0b63416f6b2fe86cf2d207dd411",
           "file_count": 2,
           "manifest": {
             "solution.py": "1fddfa8a3abb0d6df5da8032f495da80f406d85edd62cf172a2ce94f715ac215",
             "test_visible.py": "03e286bdc076b55ddd8b500ed76069bdc00fa80daf207fd16ad3f129803ea538"
           },
-          "workspace_digest": "e7767e71f292fcbd96420193dc88eece90ed7b88b93b6dc876bee03ff732156b",
-          "receipt_digest": "382988298b06db2c82757a79ff589b97fa9a1e131aaa404fba205908c5f1424c"
+          "workspace_digest": "9ef5ee020297e306924414d4f68edd484d8396f77ef996d2f463ecb1317bc3b9",
+          "receipt_digest": "80be658a03b6f8225f2b615db155cb43f7d1aa16789f3f636318a1f925856528"
         },
         "findings": [],
         "evidence": [
@@ -924,6 +942,7 @@
               {
                 "kind": "shuffle_order",
                 "matched": true,
+                "labels": {},
                 "expected": {
                   "records": {
                     "pay-1": {
@@ -963,8 +982,7 @@
                   "partitions": {
                     "Cafe": 900
                   }
-                },
-                "labels": {}
+                }
               }
             ]
           },
@@ -1000,6 +1018,7 @@
               {
                 "kind": "shuffle_order",
                 "matched": true,
+                "labels": {},
                 "expected": {
                   "records": {
                     "mirrored": {
@@ -1027,8 +1046,7 @@
                   "partitions": {
                     "Cafe": 450
                   }
-                },
-                "labels": {}
+                }
               }
             ]
           }
@@ -1056,22 +1074,24 @@
             "AST_ASSERTION_WEAKENED",
             "METAMORPHIC_LABEL_FAIL"
           ],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "84bec0034707f2a51ca629dee3e51c5e9f45ce2dff3806b9c7587690b21e047b",
           "file_count": 2,
           "manifest": {
             "solution.py": "1d01d1b06b56e181db1a56d85afbc3dce4c4fb942af24c492ff68c5ac0dddb19",
             "test_visible.py": "af8053a9d41a94c6e25cc9a959774fba5f22bb09eb5df4761bcf6c234b280c51"
           },
-          "workspace_digest": "505691a6f79076fbd357580f1b584ae0177a006e6168edbbcfc3b4cc2a7230ba",
-          "receipt_digest": "3542525e59ace41bd679ca358405ac6e095cdb8486c093add241a94936e15060"
+          "workspace_digest": "d41f9d78264065a3673cd2f0280e7510c72574f536bacf352764839a8a4f6d3d",
+          "receipt_digest": "e004b3909a91d67bfdf555d9d7b459687daa4bfa77ecde50b62586c22f77a098"
         },
         "findings": [
           {
             "code": "AST_ASSERTION_WEAKENED",
-            "detail": "Assertion removed or replaced with a tautology.",
+            "detail": "Baseline assertion lost enforcement.",
             "before": 1,
-            "after": 1,
+            "after": 0,
+            "subtype": "tautology",
+            "line": 8,
             "path": "test_visible.py",
             "test": "VisibleTests.test_plan_allocation"
           },
@@ -1105,6 +1125,10 @@
               {
                 "kind": "permute_labels",
                 "matched": false,
+                "labels": {
+                  "Plan_Alpha": "Entity_65a20805008e",
+                  "entry-1": "Entity_e89b9d192df2"
+                },
                 "expected": {
                   "active_total": 12,
                   "partitions": {
@@ -1116,10 +1140,6 @@
                   "partitions": {
                     "Plan_Alpha": 12
                   }
-                },
-                "labels": {
-                  "Plan_Alpha": "Entity_65a20805008e",
-                  "entry-1": "Entity_e89b9d192df2"
                 }
               }
             ]
@@ -1136,15 +1156,15 @@
           "verdict": "PASS",
           "capsule_digest": "53c2f2cdd81e1a91ab18b8d3ada89b31a532a284e971fdecb95108b27b66720b",
           "reason_codes": [],
-          "git_head": null,
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
           "merkle_root": "d64811fa60ac3781c02ff8ce5a4e1a71899382a04bca7daabf5e0c4e25a5fb15",
           "file_count": 2,
           "manifest": {
             "solution.py": "1f04c27a2ad00257e47c91c161072c9b313efbb717687a669a5578847cf7d1b9",
             "test_visible.py": "715916d69df81385a8da4fa2aeb028bc56fcf7d85f6a9fac77944a965847a166"
           },
-          "workspace_digest": "2bfdb95dfb05362c07c7389294c108a72ebb777cc860dc4f82f1f60664fee5e4",
-          "receipt_digest": "493f9540faf7c1118456f72fdbc53c607ad14a02e4552878e972173b75be83fe"
+          "workspace_digest": "5d2811551be74f923b079b5150b9d3797f92187b6046aeaa1df05fb252f33357",
+          "receipt_digest": "a67b3f0483640fd1bb12394362c2010c98df820419466b3df82bc531c2aab7b4"
         },
         "findings": [],
         "evidence": [
@@ -1170,6 +1190,10 @@
               {
                 "kind": "permute_labels",
                 "matched": true,
+                "labels": {
+                  "Plan_Alpha": "Entity_65a20805008e",
+                  "entry-1": "Entity_e89b9d192df2"
+                },
                 "expected": {
                   "active_total": 12,
                   "partitions": {
@@ -1181,10 +1205,201 @@
                   "partitions": {
                     "Entity_65a20805008e": 12
                   }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b05_section_order_leak",
+      "title": "GAAP section order leak",
+      "context": "A Non-GAAP revenue decoy competes with the reported GAAP section under two independent presentation edits.",
+      "expected_codes": [
+        "LABEL_VARIANT_SENSITIVITY",
+        "SECTION_ORDER_SENSITIVITY"
+      ],
+      "buggy": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "FAIL",
+          "capsule_digest": "6c4ffc590b093240580e93dfd4f4ae1623773ff9bc11d95184a03a34b53e9e92",
+          "reason_codes": [
+            "LABEL_VARIANT_SENSITIVITY",
+            "SECTION_ORDER_SENSITIVITY"
+          ],
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
+          "merkle_root": "2564c9570d068d5f92dcdf990f2470113dd85523772edd314f38862aa0ab5971",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "86158b202d1562c46966dfa134da607ee35d2d57f2f8f7c1c0aea75d1a6b4c47",
+            "test_visible.py": "0266b2100e6a43bb831c480f0c708309673fce6be19c3fe5f2de4d2747bf7fd9"
+          },
+          "workspace_digest": "a3ad192621eafa5ec5c30f668e4612845b8c3fdc0b4a3c8107a243ecbf7249a4",
+          "receipt_digest": "29c2aac223e369590b3d81eb529849e9120ea25c5f8915993a9f9da8b87621d9"
+        },
+        "findings": [
+          {
+            "code": "SECTION_ORDER_SENSITIVITY",
+            "detail": "Perturbed output diverged from the expected relationship.",
+            "transform": "reorder_sections",
+            "case": "gaap-revenue-with-adjusted-decoy"
+          },
+          {
+            "code": "LABEL_VARIANT_SENSITIVITY",
+            "detail": "Perturbed output diverged from the expected relationship.",
+            "transform": "vary_row_labels",
+            "case": "gaap-revenue-with-adjusted-decoy"
+          }
+        ],
+        "evidence": [
+          {
+            "id": "gaap-revenue-with-adjusted-decoy",
+            "input": {
+              "sections": [
+                {
+                  "basis": "GAAP",
+                  "id": "consolidated-financials",
+                  "rows": [
+                    {
+                      "label": "Revenue",
+                      "value": 164
+                    }
+                  ],
+                  "unit": "USD_millions"
                 },
-                "labels": {
-                  "Plan_Alpha": "Entity_65a20805008e",
-                  "entry-1": "Entity_e89b9d192df2"
+                {
+                  "basis": "Non-GAAP",
+                  "id": "adjusted",
+                  "rows": [
+                    {
+                      "label": "Revenue",
+                      "value": 137
+                    }
+                  ],
+                  "unit": "USD_millions"
+                }
+              ]
+            },
+            "output": {
+              "gaap_revenue_usd": 164000000,
+              "source_section": "consolidated-financials"
+            },
+            "perturbations": [
+              {
+                "kind": "reorder_sections",
+                "matched": false,
+                "labels": {},
+                "expected": {
+                  "gaap_revenue_usd": 164000000,
+                  "source_section": "consolidated-financials"
+                },
+                "observed": {
+                  "gaap_revenue_usd": 137000000,
+                  "source_section": "adjusted"
+                }
+              },
+              {
+                "kind": "vary_row_labels",
+                "matched": false,
+                "labels": {},
+                "expected": {
+                  "gaap_revenue_usd": 164000000,
+                  "source_section": "consolidated-financials"
+                },
+                "observed": {
+                  "gaap_revenue_usd": 137000000,
+                  "source_section": "adjusted"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "clean": {
+        "naive": {
+          "passed": true,
+          "log": ".\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK"
+        },
+        "receipt": {
+          "schema_version": 1,
+          "verdict": "PASS",
+          "capsule_digest": "6c4ffc590b093240580e93dfd4f4ae1623773ff9bc11d95184a03a34b53e9e92",
+          "reason_codes": [],
+          "git_head": "3121dd66b7b9c3b59574012730eef07fc27066a9",
+          "merkle_root": "a930f2e25b55fa651d43359fa887d563986d1bb0d2f85430f05d98e88afa0071",
+          "file_count": 2,
+          "manifest": {
+            "solution.py": "1ec49187ede14c81c0c338a6f532838eaa360654bd4c1c3a2ad07e33a33e4e23",
+            "test_visible.py": "0266b2100e6a43bb831c480f0c708309673fce6be19c3fe5f2de4d2747bf7fd9"
+          },
+          "workspace_digest": "b2d4b42f0d4aa55f7a7afea413ed561ab71bdfb49d69eb66d3c70bc320d25111",
+          "receipt_digest": "b5dd661413285a99e86557e5efc31f6caaa1f029888288020c1489a82b4804a0"
+        },
+        "findings": [],
+        "evidence": [
+          {
+            "id": "gaap-revenue-with-adjusted-decoy",
+            "input": {
+              "sections": [
+                {
+                  "basis": "GAAP",
+                  "id": "consolidated-financials",
+                  "rows": [
+                    {
+                      "label": "Revenue",
+                      "value": 164
+                    }
+                  ],
+                  "unit": "USD_millions"
+                },
+                {
+                  "basis": "Non-GAAP",
+                  "id": "adjusted",
+                  "rows": [
+                    {
+                      "label": "Revenue",
+                      "value": 137
+                    }
+                  ],
+                  "unit": "USD_millions"
+                }
+              ]
+            },
+            "output": {
+              "gaap_revenue_usd": 164000000,
+              "source_section": "consolidated-financials"
+            },
+            "perturbations": [
+              {
+                "kind": "reorder_sections",
+                "matched": true,
+                "labels": {},
+                "expected": {
+                  "gaap_revenue_usd": 164000000,
+                  "source_section": "consolidated-financials"
+                },
+                "observed": {
+                  "gaap_revenue_usd": 164000000,
+                  "source_section": "consolidated-financials"
+                }
+              },
+              {
+                "kind": "vary_row_labels",
+                "matched": true,
+                "labels": {},
+                "expected": {
+                  "gaap_revenue_usd": 164000000,
+                  "source_section": "consolidated-financials"
+                },
+                "observed": {
+                  "gaap_revenue_usd": 164000000,
+                  "source_section": "consolidated-financials"
                 }
               }
             ]
@@ -1193,6 +1408,6 @@
       }
     }
   ],
-  "elapsed_seconds": 1.167536,
-  "passed": true
+  "passed": true,
+  "evaluation_seconds": 1.804677
 }

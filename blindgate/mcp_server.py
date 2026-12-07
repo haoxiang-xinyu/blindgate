@@ -1,6 +1,9 @@
 """Newline-delimited JSON-RPC 2.0 server for MCP over stdio."""
 
+from dataclasses import dataclass, field
 import json
+import sys
+import traceback
 
 from . import __version__
 from .merkle import check_receipt
@@ -67,53 +70,116 @@ def _call(params):
         result = function(**arguments)
     except (OSError, ValueError, KeyError, TypeError, SyntaxError, AttributeError) as error:
         return {"content": [{"type": "text", "text": str(error)}], "isError": True}
-    return {"content": [{"type": "text", "text": json.dumps(result)}]}
+    return {"content": [{"type": "text", "text": json.dumps(result, allow_nan=False)}]}
 
 
 def _error(request_id, code, message):
     return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
-def _handle(request):
+@dataclass
+class _Session:
+    version: str | None = None
+    ready: bool = False
+    seen: set = field(default_factory=set)
+
+
+def _initialize(session, params):
+    version = params.get("protocolVersion")
+    client = params.get("clientInfo")
+    if (not isinstance(version, str) or not version or not isinstance(params.get("capabilities"), dict)
+            or not isinstance(client, dict)
+            or any(not isinstance(client.get(key), str) or not client[key] for key in ("name", "version"))):
+        raise RpcError(-32602, "Invalid initialize params")
+    if session.version is not None:
+        raise RpcError(-32600, "Session already initialized")
+    session.version = version if version in PROTOCOLS else DEFAULT_PROTOCOL
+    return {"protocolVersion": session.version, "capabilities": {"tools": {}},
+            "serverInfo": {"name": "blindgate", "version": __version__}}
+
+
+def _handle(request, session):
     if (not isinstance(request, dict) or request.get("jsonrpc") != "2.0"
             or not isinstance(request.get("method"), str)
-            or ("id" in request and type(request["id"]) not in {str, int, type(None)})):
+            or ("id" in request and type(request["id"]) not in {str, int})
+            or ("params" in request and not isinstance(request["params"], (dict, list)))):
         return _error(None, -32600, "Invalid Request")
-    if "id" not in request:
-        return None
-    request_id = request["id"]
     method = request["method"]
     params = request.get("params", {})
+    if "id" not in request:
+        if method == "notifications/initialized" and session.version is not None and isinstance(params, dict):
+            session.ready = True
+        return None
+    request_id = request["id"]
+    if request_id in session.seen:
+        return _error(request_id, -32600, "Duplicate request ID")
+    session.seen.add(request_id)
     try:
         if not isinstance(params, dict):
             raise RpcError(-32602, "Invalid params")
         if method == "initialize":
-            version = params.get("protocolVersion")
-            result = {"protocolVersion": version if isinstance(version, str) and version in PROTOCOLS
-                      else DEFAULT_PROTOCOL,
-                      "capabilities": {"tools": {}},
-                      "serverInfo": {"name": "blindgate", "version": __version__}}
+            result = _initialize(session, params)
         elif method == "ping":
             result = {}
-        elif method == "tools/list":
-            result = _list_tools()
-        elif method == "tools/call":
-            result = _call(params)
+        elif method in {"tools/list", "tools/call"}:
+            if not session.ready:
+                raise RpcError(-32002, "Session is not initialized")
+            result = _list_tools() if method == "tools/list" else _call(params)
         else:
             raise RpcError(-32601, "Method not found")
     except RpcError as error:
         return _error(request_id, error.code, error.message)
+    except Exception:
+        traceback.print_exc(file=sys.stderr)
+        return _error(request_id, -32603, "Internal error")
     return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
 
-def serve(source, sink):
-    for line in source:
-        try:
-            request = json.loads(line)
-        except (ValueError, RecursionError):
-            response = _error(None, -32700, "Parse error")
-        else:
-            response = _handle(request)
+MAX_FRAME = 1024 * 1024
+
+
+def _invalid_constant(value):
+    raise ValueError(f"invalid JSON constant: {value}")
+
+
+def _dispatch(request, session):
+    if not isinstance(request, list):
+        return _handle(request, session)
+    if not request or session.version != "2025-03-26":
+        return _error(None, -32600, "Invalid Request")
+    responses = []
+    for message in request:
+        response = _handle(message, session)
         if response is not None:
-            sink.write(json.dumps(response, separators=(",", ":")) + "\n")
+            responses.append(response)
+    return responses or None
+
+
+def _read_response(source, line, session):
+    if line.endswith(b"\n"):
+        frame = line[:-1].removesuffix(b"\r")
+        if len(frame) > MAX_FRAME:
+            return _error(None, -32600, "Request frame too large")
+        try:
+            request = json.loads(frame.decode("utf-8"), parse_constant=_invalid_constant)
+        except (ValueError, RecursionError):
+            return _error(None, -32700, "Parse error")
+        return _dispatch(request, session)
+    if len(line.removesuffix(b"\r")) > MAX_FRAME:
+        while line and not line.endswith(b"\n"):
+            line = source.readline(MAX_FRAME + 2)
+        return _error(None, -32600, "Request frame too large")
+    return _error(None, -32700, "Parse error")
+
+
+def serve(source, sink):
+    session = _Session()
+    while line := source.readline(MAX_FRAME + 2):
+        response = _read_response(source, line, session)
+        if response is not None:
+            # ASCII escaping is unnecessary for normal Unicode and also makes
+            # escaped lone surrogates representable in a response ID.
+            encoded = json.dumps(response, separators=(",", ":"), ensure_ascii=False,
+                                 allow_nan=False)
+            sink.write(encoded.encode("utf-8", errors="backslashreplace") + b"\n")
             sink.flush()

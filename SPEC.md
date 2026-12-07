@@ -1,57 +1,51 @@
-# BlindGate Specification (v0.1.0)
+# BlindGate Specification / 技术规格 (v0.1.0)
 
-> **Tagline**: Zero-Trust Adversarial Referee & Metamorphic Proof Harness for Coding Agents.  
-> **Core Insight**: Unit tests written or seen by the same coding agent suffer from *Phantom Passes* — totals match while entity lineage silently corrupts, fixtures get overfitted, assertions get weakened, or passing logs belong to stale git trees. `BlindGate` separates **Public Spec** from **Sealed Holdout & Metamorphic Oracles**, executes verification inside an ephemeral isolated snapshot, and emits a **Git-Tree-Bound Cryptographic Verdict Receipt (`PASS | FAIL | NOT_RUN | STALE`)** plus an interactive single-file visual studio.
+## Verification contract / 验证约定
 
-## 1. Design Principles
-- **Pure Python 3.11+ Standard Library Core**: Zero mandatory third-party pip dependencies so any developer or CI runner can run `python -m blindgate` out of the box in `<2s`.
-- **Three-Pillar Independent Verification**:
-  1. **AST Tamper Guard (`tamper_oracle`)**: Compares baseline vs. candidate Python test files via `ast` to flag removed `test_*` functions, added `skip`/`xfail` decorators, reduced `assert` count, or tautological assertions (`assert True`).
-  2. **Conservation & Bijective Lineage Oracle (`conservation_oracle`)**: Declaratively verifies stateful/ledger/domain outputs on:
-     - `total_conservation`: aggregate invariant across records;
-     - `bucket_conservation`: per-partition sum invariants (`sum(partitions.values()) == active_total`);
-     - `bijective_invalidation`: every record transitioning from `active -> voided/superseded` MUST carry a non-null `superseded_by` ID pointing to a distinct, valid record introduced in the current batch (no silent/ambiguous orphan invalidation; ambiguous matches must remain `pending_review` rather than silently voiding an existing confirmed record);
-     - `identity_preservation`: existing confirmed partition assignments must not be wiped when unrelated batches are imported.
-  3. **Metamorphic Perturbation Oracle (`metamorphic_oracle`)**: Automatically runs the candidate target under deterministic seed-driven transformations invisible to the coding agent:
-     - `permute_labels`: bijectively renames entity/plan/player identifiers (`Plan_A` -> `Entity_9f3a`, etc.) and verifies isomorphic output partitions;
-     - `shuffle_order`: permutes input event order for commutative batches (e.g., morning vs. afternoon unlinked records) to expose order-dependent silent drops;
-     - `inject_decoy_partition`: appends unrelated symbol/tenant records and verifies zero cross-talk on existing entities.
-- **Git-Tree Cryptographic Verdict Receipt**:
-  - Computes a deterministic `workspace_digest` combining `git rev-parse HEAD` (if git repo) + SHA-256 Merkle manifest of all tracked & untracked project files (excluding `.blindgate/runs` and `__pycache__`).
-  - Verdict strictly one of: `PASS`, `FAIL`, `NOT_RUN`, `STALE`.
-  - `blindgate check-receipt <receipt.json>` re-hashes the workspace; if any source byte changed after verification, returns `STALE` (exit code 2).
+BlindGate uses Python 3.11+ standard library at runtime. Git is optional. The authenticated schema remains `{"schema_version":1,"config":...,"hmac_sha256":...}`. The signed config specifies a synchronous `module:function` accepting and returning JSON objects, baseline sources, and ordered holdouts.
 
-## 2. Package Layout (`D:\techlab\spaces\blindgate`)
-```text
-blindgate/
-  SPEC.md
-  README.md                  # Bilingual (EN + 中文) crisp open-source README with quickstart & architecture
-  LICENSE                    # MIT License
-  pyproject.toml             # Zero-dep packaging, console_scripts: blindgate = blindgate.cli:main
-  blindgate/
-    __init__.py
-    merkle.py                # Deterministic workspace & git-tree Merkle hashing + receipt freshness check
-    tamper.py                # Python AST test-tamper & assertion-weakening detector
-    oracles.py               # Conservation, bijective invalidation lineage, and metamorphic perturbation engine
-    vault.py                 # Seal blind capsule (HMAC-SHA256 + canonical JSON) & run isolated temp-dir verification
-    studio.py                # Generates standalone zero-dep interactive HTML dashboard (blindgate-studio.html)
-    mcp_server.py            # JSON-RPC 2.0 stdio MCP server exposing blindgate_seal, blindgate_verify, blindgate_check_receipt, blindgate_studio
-    cli.py                   # CLI: seal, verify, check-receipt, studio, benchmark, mcp
-  benchmarks/                # 4 reproducible synthetic real-world Coding Agent failure benchmarks
-    run_benchmarks.py        # Runs all 4 buggy vs. fixed pairs and outputs benchmark-summary.json + HTML studio
-    b01_lineage_invalidation/ # Aggregate total=10 looks right or plausible, but confirmed attribution wiped / morning record ambiguously voided
-    b02_pot_conservation/     # Multi-seat chip side-pot split passes 3-player happy path, drifts under seat permutation & tie
-    b03_channel_dedup/        # Multi-channel payment CSV import drops legitimate same-minute coffee purchase
-    b04_assertion_tamper/     # Simulated rogue coding agent patch that weakens test assert & hardcodes "Plan_Alpha"
-  tests/
-    test_blindgate.py        # Comprehensive unit + end-to-end + MCP protocol stdio roundtrip tests
-```
+Each baseline and perturbation receives only its own input. The verifier captures the workspace once, then materializes the same bytes into a private workspace and launches a fresh `python -I -B -S` interpreter for each evaluation. Up to two evaluations run concurrently within a single monotonic execution deadline that includes materialization. Results retain input order. Worker failures produce `TARGET_EXECUTION_ERROR` and `NOT_RUN`. An object missing required oracle fields produces `TARGET_OUTPUT_INVALID` for that case.
 
-## 3. Acceptance Criteria
-1. `python -m unittest discover -s tests -v` passes 100%.
-2. `python -m blindgate benchmark --out dist/` runs all 4 synthetic benchmark pairs (`buggy_agent_patch` vs `clean_fix_patch`), proving:
-   - Naive visible unit tests pass `4/4` buggy agent patches (false pass rate 100% on subtle bugs);
-   - `BlindGate` catches `4/4` buggy patches (`FAIL` with exact oracle reason codes: `ORPHAN_INVALIDATION`, `ORDER_SENSITIVITY`, `LINEAGE_WIPED`, `CONSERVATION_DRIFT`, `METAMORPHIC_LABEL_FAIL`, `AST_ASSERTION_WEAKENED`) AND passes `4/4` clean fixes (`0` false positives), in `<3s` total runtime!
-3. Modifying a single byte in a verified target immediately causes `python -m blindgate check-receipt` to report `STALE`.
-4. `python -m blindgate mcp` cleanly handles `initialize`, `tools/list`, and `tools/call` over JSON-RPC 2.0 stdio.
-5. `dist/blindgate-studio.html` is a self-contained single HTML file (dark editorial aesthetic, zero CDN dependency) allowing interactive inspection of every benchmark case, lineage graph diff, metamorphic perturbation diff, and receipt hash chain.
+Materialization checks the shared deadline between filesystem operations and writes of up to 1 MiB. An in-flight filesystem call and temporary-directory cleanup may extend beyond the deadline.
+
+运行时仅依赖 Python 3.11+ 标准库，Git 可选，签名胶囊沿用 v1。每次基线和变形求值使用相同快照的独立副本、新解释器及私有临时目录。最多两次求值并行，共用一个单调时钟时限，结果按输入顺序核对。
+
+## Oracles / 独立检查
+
+- `baseline_tests` maps workspace-relative Python paths to signed source. The AST guard compares reachable assertions, expected operands, and failure propagation within supported control flow. It tracks runtime and decorated skips, expected-failure markers, and target mocks in supported test and setup scopes. Codes are `AST_TEST_INVALID`, `AST_TEST_REMOVED`, `AST_TEST_SKIPPED`, `AST_ASSERTION_WEAKENED`, and `AST_TARGET_MOCKED`. Budget exhaustion records `AST_ANALYSIS_INCOMPLETE` alongside confirmed findings. If the holdouts complete, confirmed failures yield `FAIL` and incomplete analysis alone yields `NOT_RUN`.
+- Existing checks cover total and bucket conservation, unique active successors for invalidations, and confirmed identity preservation. Existing transforms rename entities, shuffle events, or inject a decoy partition. Finite amounts compare as exact rationals from integers, decimal values, or the decoded float's decimal spelling. Comparison evidence preserves exact decimal strings with side-specific JSON Pointers in `expected_exact_amount_paths` and either `observed_exact_amount_paths` for a perturbation or `actual_exact_amount_paths` for a projection mismatch.
+- `checks.output_equals` maps required top-level keys to reference JSON values. Object key sets and array order are significant. Numbers use exact comparison and booleans retain their JSON type. An absolute mismatch reports `OUTPUT_EXPECTATION_MISMATCH`.
+- `reorder_sections` takes `field` and a different `order` containing each section ID exactly once. `vary_row_labels` takes `field`, `section_id`, and a nonempty `labels` mapping from uniquely matched source labels to distinct replacements. Sections have unique string IDs and row arrays. The label edit affects only the selected section and must preserve unambiguous labels. Both transforms require `output_equals` and compare its projected fields against the baseline, reporting `SECTION_ORDER_SENSITIVITY` or `LABEL_VARIANT_SENSITIVITY`.
+
+AST 检查比较断言是否执行、检查的值及失败能否传播，同时识别测试跳过和目标替换。金额以精确有理数比较，诱饵差异中的派生金额用带路径标注的十进制文本表示。报表分区重排和行标签变体只比较 `output_equals` 指定的字段。
+
+## Receipts and interfaces / 回执与接口
+
+The Merkle manifest hashes live regular files by relative path and raw bytes, including ignored files and nested worktrees. It excludes Git metadata, `__pycache__` and the root `.blindgate/runs` subtree. The receipt binds the manifest, optional enclosing Git HEAD and capsule digest. Stage-only changes preserve freshness when HEAD and working bytes stay the same. A captured byte change or deletion makes a receipt stale. Unsupported links, concurrent file changes detected during capture, and Git read errors surface as operational errors.
+
+CLI verify requires distinct destinations outside the workspace or below the excluded runs subtree. Existing aliases of the key, capsule or another output are rejected, as are output paths that contain one another. Each JSON artifact is atomically replaced. CLI diagnostics use the interpreter's standard error encoding. `verify` and `check-receipt` use exit codes `0 PASS`, `1 FAIL`, `2 STALE`, `3 NOT_RUN` or operational error.
+
+The MCP service reads newline-delimited binary UTF-8 JSON-RPC with LF or CRLF and a 1 MiB request limit. Tools become available after `initialize` and `notifications/initialized`. The negotiated 2025-03-26 protocol also accepts request batches. The four tools are `blindgate_seal`, `blindgate_verify`, `blindgate_check_receipt`, and `blindgate_studio`.
+
+Studio renders standalone reports and benchmark summaries into offline HTML. Case navigation and perturbation selectors use the supplied data. Python prepares exact numeric display and ledger comparisons before browser parsing. Receipt verdicts and oracle matches remain authoritative.
+
+回执绑定现场文件原始字节、可选 Git HEAD 和胶囊摘要。单字节变更返回 `STALE`。CLI 检查输出路径并原子写入。MCP 以 UTF-8 按行传输，初始化后开放工具。Studio 可离线切换案例、查阅报表或账本差异及回执。
+
+The referee keeps the key, capsule and issued receipt in trusted storage. Worker code runs with the caller's OS privileges. Use an external isolation boundary for untrusted candidates and keep the path-based MCP service within the referee environment.
+
+## Release checks / 发布验收
+
+1. `python -m unittest discover -s tests -v` verifies execution isolation, test integrity, exact amounts, receipt freshness, CLI output placement, and binary MCP.
+2. `python -m blindgate benchmark --out dist/` must finish in under 5.0 seconds from process launch to exit, including both artifact writes. Each buggy candidate passes its visible tests and fails with exactly the configured codes. Each clean candidate passes both.
+
+The unittest suite measures the benchmark process wall time for the release gate. The CLI and summary report `evaluation_seconds` for in-process evaluation before artifact generation. The summary's `passed` field reports the verdict checks.
+
+| Pair | Exact buggy reason codes |
+| --- | --- |
+| b01 Ledger invalidation | `LINEAGE_WIPED`, `ORPHAN_INVALIDATION` |
+| b02 Pot conservation | `CONSERVATION_DRIFT`, `ORDER_SENSITIVITY` |
+| b03 Channel deduplication | `CONSERVATION_DRIFT`, `ORDER_SENSITIVITY` |
+| b04 Assertion tamper | `AST_ASSERTION_WEAKENED`, `METAMORPHIC_LABEL_FAIL` |
+| b05 GAAP section order | `LABEL_VARIANT_SENSITIVITY`, `SECTION_ORDER_SENSITIVITY` |
+
+五组缺陷版本均通过公开测试、均命中配置中的精确原因码，五组修复版本全部通过。计时包含进程启动及两个产物的写入。

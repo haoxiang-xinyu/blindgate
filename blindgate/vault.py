@@ -1,6 +1,7 @@
 """Authenticate holdout capsules and run verification against captured bytes."""
 
 import ast
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hmac
 import json
 import os
@@ -8,10 +9,12 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 import tempfile
+from time import monotonic
 
 from .merkle import canonical_json, capture_workspace, make_receipt, sha256
-from .oracles import CHECKS, TRANSFORMS, conservation_oracle, metamorphic_oracle, perturb
-from .tamper import finding, tamper_oracle
+from .oracles import (CHECKS, PRESENTATION, TRANSFORMS, conservation_oracle,
+                      metamorphic_oracle, perturb, validate_presentation_transform)
+from .tamper import AST_ANALYSIS_INCOMPLETE, finding, tamper_oracle
 
 
 def read_json(path):
@@ -42,7 +45,7 @@ def validate_config(config):
         if (path.is_absolute() or path.as_posix() != name or ".." in path.parts
                 or "\\" in name or ":" in name or path.suffix != ".py"):
             raise ValueError("baseline test paths must be relative Python files")
-        ast.parse(source)
+        compile(ast.parse(source, name), name, "exec")
     if not config["cases"]:
         raise ValueError("capsule needs at least one holdout case")
     seen = set()
@@ -57,6 +60,12 @@ def validate_config(config):
             raise ValueError(f"unknown oracle in {name}")
         if not checks and not transforms:
             raise ValueError(f"holdout {name} has no checks")
+        projection = checks.get("output_equals")
+        if "output_equals" in checks:
+            validate_presentation_transform(case["input"], None, projection)
+        for transform in transforms:
+            if transform["kind"] in PRESENTATION:
+                validate_presentation_transform(case["input"], transform, projection)
 
 
 def _signature(body, key):
@@ -83,22 +92,64 @@ def open_capsule(capsule, key):
     return body["config"]
 
 
-def _run_target(snapshot, target, inputs, timeout):
+def _remaining(deadline):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise TimeoutError("target execution deadline expired")
+    return remaining
+
+
+def _evaluate(snapshot, target, payload, deadline):
+    _remaining(deadline)
     worker = Path(__file__).with_name("_worker.py").resolve()
     with tempfile.TemporaryDirectory(prefix="blindgate-") as directory:
-        snapshot.materialize(Path(directory))
+        workspace = Path(directory) / "workspace"
+        workspace.mkdir()
+        snapshot.materialize(workspace, check_deadline=lambda: _remaining(deadline))
+        scratch = Path(directory) / "tmp"
+        scratch.mkdir()
         # Keep OS runtime essentials, withhold application environment variables.
-        keep = {"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR"}
+        keep = {"SYSTEMROOT", "WINDIR"}
         env = {key: value for key, value in os.environ.items() if key.upper() in keep}
+        env.update(dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(scratch)))
+        request = canonical_json({"target": target, "input": payload})
         result = subprocess.run([sys.executable, "-I", "-B", "-S", str(worker)],
-                                cwd=directory, env=env, input=canonical_json(
-                                    {"target": target, "inputs": inputs}),
-                                capture_output=True, timeout=timeout, check=True)
+                                cwd=workspace, env=env, input=request,
+                                capture_output=True, timeout=_remaining(deadline), check=True)
     output = json.loads(result.stdout)
-    if not isinstance(output, list) or len(output) != len(inputs) or not all(
-            isinstance(item, dict) for item in output):
+    if not isinstance(output, dict):
         raise ValueError("candidate must return a JSON object per input")
     return output
+
+
+def _run_target(snapshot, target, inputs, timeout):
+    deadline = monotonic() + timeout
+    remaining = iter(enumerate(inputs))
+    outputs = [None] * len(inputs)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = {}
+
+        def submit():
+            job = next(remaining, None)
+            if job is not None:
+                index, payload = job
+                _remaining(deadline)
+                pending[pool.submit(_evaluate, snapshot, target, payload, deadline)] = index
+
+        try:
+            submit()
+            submit()
+            while pending:
+                done, _ = wait(pending, timeout=_remaining(deadline), return_when=FIRST_COMPLETED)
+                _remaining(deadline)
+                for future in done:
+                    outputs[pending.pop(future)] = future.result()
+                for _ in done:
+                    submit()
+        finally:
+            for future in pending:
+                future.cancel()
+    return outputs
 
 
 def verify(workspace, capsule, key, timeout=5):
@@ -119,10 +170,11 @@ def verify(workspace, capsule, key, timeout=5):
             transforms.append((transform, names))
         plans.append(transforms)
     for path, baseline in config.get("baseline_tests", {}).items():
-        findings.extend(tamper_oracle(baseline, snapshot.files.get(path), path))
+        findings.extend(tamper_oracle(baseline, snapshot.files.get(path), path,
+                                      target=config["target"]))
     try:
         outputs = iter(_run_target(snapshot, config["target"], inputs, timeout))
-    except (subprocess.SubprocessError, ValueError, OSError) as error:
+    except (subprocess.SubprocessError, ValueError, OSError, RecursionError) as error:
         findings.append(finding("TARGET_EXECUTION_ERROR", "Snapshot execution failed.",
                                 error=type(error).__name__))
         verdict = "NOT_RUN"
@@ -135,7 +187,9 @@ def verify(workspace, capsule, key, timeout=5):
             try:
                 case_findings.extend(conservation_oracle(case["input"], baseline, case.get("checks", {})))
                 for (transform, names), observed in zip(transforms, observed_outputs):
-                    extra, diff = metamorphic_oracle(baseline, observed, transform, names)
+                    extra, diff = metamorphic_oracle(
+                        baseline, observed, transform, names,
+                        projection=case.get("checks", {}).get("output_equals"))
                     case_findings.extend(extra)
                     diffs.append(diff)
             except (KeyError, ValueError, TypeError, AttributeError) as error:
@@ -146,6 +200,9 @@ def verify(workspace, capsule, key, timeout=5):
             findings.extend({**item, "case": case["id"]} for item in case_findings)
             evidence.append({"id": case["id"], "input": case["input"], "output": baseline,
                              "perturbations": diffs})
-        verdict = "FAIL" if findings else "PASS"
+        if any(item["code"] != AST_ANALYSIS_INCOMPLETE for item in findings):
+            verdict = "FAIL"
+        else:
+            verdict = "NOT_RUN" if findings else "PASS"
     receipt = make_receipt(snapshot, verdict, sha256(canonical_json(capsule)), findings)
     return {"receipt": receipt, "findings": findings, "evidence": evidence}

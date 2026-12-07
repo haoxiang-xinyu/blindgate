@@ -21,13 +21,56 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+_GIT_SELECTORS = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+    "GIT_NAMESPACE", "GIT_SHALLOW_FILE", "GIT_PREFIX", "GIT_IMPLICIT_WORK_TREE",
+}
+
+
 def _git(root, *args):
+    env = {key: value for key, value in os.environ.items() if key.upper() not in _GIT_SELECTORS}
+    env["LC_ALL"] = "C"
     try:
-        result = subprocess.run(["git", "-C", str(root), *args],
-                                capture_output=True, timeout=5)
+        return subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, timeout=5)
     except FileNotFoundError:
         return None
-    return result.stdout if result.returncode == 0 else None
+    except subprocess.TimeoutExpired as error:
+        raise OSError("Git workspace capture timed out") from error
+
+
+def _has_git_marker(root):
+    for directory in (root, *root.parents):
+        try:
+            (directory / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        return True
+    return False
+
+
+def _capture_git_head(root):
+    head = _git(root, "rev-parse", "--verify", "-q", "HEAD")
+    if head is None:
+        return None
+    if head.returncode == 0:
+        digest = head.stdout.strip()
+        if len(digest) not in {40, 64} or any(byte not in b"0123456789abcdef" for byte in digest):
+            raise ValueError("invalid Git HEAD object ID")
+        return digest.decode("ascii")
+    if b"not a git repository" in head.stderr and not _has_git_marker(root):
+        return None
+    if head.returncode == 1 and not head.stderr:
+        symbolic = _git(root, "symbolic-ref", "-q", "HEAD")
+        if symbolic is not None and symbolic.returncode == 0:
+            ref = symbolic.stdout.strip()
+            # show-ref --verify --quiet returns 1 for an absent ref, and 128
+            # for repository errors. A broken ref diagnosed on stderr is an error.
+            status = _git(root, "show-ref", "--verify", "--quiet", os.fsdecode(ref))
+            if status is not None and status.returncode == 1 and not status.stderr:
+                return None
+    raise OSError("could not capture Git HEAD")
 
 
 def _excluded(parts):
@@ -35,28 +78,57 @@ def _excluded(parts):
             or parts[:2] == (".blindgate", "runs"))
 
 
+def _is_link(info):
+    return (stat.S_ISLNK(info.st_mode)
+            or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT))
+
+
+def _read_identity(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns
+
+
 def _files(root):
-    def raise_walk_error(error):
-        raise error
+    folders = [(root, root.lstat())]
+    while folders:
+        folder, original = folders.pop()
+        live = folder.lstat()
+        if (_is_link(live) or not stat.S_ISDIR(live.st_mode)
+                or (live.st_dev, live.st_ino) != (original.st_dev, original.st_ino)):
+            raise OSError(f"workspace directory changed during capture: {folder}")
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                relative = path.relative_to(root)
+                if _excluded(relative.parts):
+                    continue
+                info = path.lstat()
+                if _is_link(info):
+                    raise ValueError(f"unsupported workspace link: {relative}")
+                if stat.S_ISDIR(info.st_mode):
+                    folders.append((path, info))
+                elif stat.S_ISREG(info.st_mode):
+                    yield relative.as_posix(), path, info
+                else:
+                    raise ValueError(f"unsupported workspace entry: {relative}")
 
-    for directory, subdirs, files in os.walk(root, onerror=raise_walk_error):
-        folder = Path(directory)
-        relative = folder.relative_to(root)
-        subdirs[:] = [name for name in subdirs if not _excluded(relative.parts + (name,))]
-        for name in subdirs:
-            path = folder / name
-            if path.is_symlink() or _is_junction(path):
-                raise ValueError(f"unsupported workspace link: {relative / name}")
-        yield from ((relative / name).as_posix() for name in files)
 
-
-def _is_junction(path):
-    if os.name != "nt":
-        return False
-    try:
-        return path.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
-    except FileNotFoundError:
-        return False
+def _read_file(path, original):
+    fingerprint = _read_identity(original)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if _read_identity(opened) != fingerprint:
+            raise OSError(f"workspace file changed during capture: {path}")
+        data = stream.read()
+        closed_state = os.fstat(stream.fileno())
+    live = path.lstat()
+    if (_read_identity(closed_state) != fingerprint or _is_link(live)
+            or _read_identity(live) != fingerprint or len(data) != original.st_size
+            or opened.st_ctime_ns != closed_state.st_ctime_ns
+            or original.st_ctime_ns != live.st_ctime_ns):
+        raise OSError(f"workspace file changed during capture: {path}")
+    return data
 
 
 def _merkle_root(manifest):
@@ -83,41 +155,27 @@ class Snapshot:
                 "file_count": len(manifest)}
         return {**tree, "manifest": manifest, "workspace_digest": sha256(canonical_json(tree))}
 
-    def materialize(self, destination):
+    def materialize(self, destination, *, check_deadline):
+        chunk_size = 1024 * 1024
         for name, data in self.files.items():
+            check_deadline()
             path = destination / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
+            check_deadline()
+            with path.open("wb") as stream:
+                view = memoryview(data)
+                for offset in range(0, len(view), chunk_size):
+                    check_deadline()
+                    stream.write(view[offset:offset + chunk_size])
+        check_deadline()
 
 
 def capture_workspace(workspace):
     root = Path(workspace).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("workspace must be a directory")
-    status = _git(root, "rev-parse", "--is-inside-work-tree")
-    inside_git = status is not None and status.strip() == b"true"
-    head = _git(root, "rev-parse", "HEAD") if inside_git else None
-    if inside_git:
-        listing = _git(root, "ls-files", "-z", "--cached", "--others", "--", ".")
-        if listing is None:
-            raise ValueError("could not enumerate Git workspace")
-        names = (os.fsdecode(name) for name in listing.split(b"\0") if name)
-    else:
-        names = _files(root)
-    contents = {}
-    for name in sorted(set(names)):
-        path = root / name
-        if _excluded(Path(name).parts):
-            continue
-        if path.is_symlink() or _is_junction(path):
-            raise ValueError(f"unsupported workspace link: {name}")
-        if not path.is_file():
-            continue
-        if any(parent.is_symlink() or _is_junction(parent)
-               for parent in path.parents if parent != root and root in parent.parents):
-            raise ValueError(f"unsupported workspace link: {name}")
-        contents[name] = path.read_bytes()
-    return Snapshot(contents, head.decode("ascii").strip() if head else None)
+    head = _capture_git_head(root)
+    return Snapshot({name: _read_file(path, info) for name, path, info in _files(root)}, head)
 
 
 def make_receipt(snapshot, verdict, capsule_digest, findings):

@@ -1,7 +1,6 @@
 """Subprocess entry point for the snapshot's JSON target contract."""
 
 from contextlib import redirect_stdout
-from copy import deepcopy
 import importlib
 import json
 from pathlib import Path
@@ -9,7 +8,7 @@ import sys
 
 
 def main():
-    request = json.load(sys.stdin)
+    request = json.load(sys.stdin.buffer)
     sys.path.insert(0, str(Path.cwd()))
     module, function = request["target"].split(":")
     with redirect_stdout(sys.stderr):
@@ -18,8 +17,8 @@ def main():
                 entrypoint.__file__).resolve().is_relative_to(Path.cwd()):
             raise ValueError("target module must be part of the snapshot")
         solve = getattr(entrypoint, function)
-        outputs = [deepcopy(solve(payload)) for payload in request["inputs"]]
-    json.dump(outputs, sys.stdout, allow_nan=False)
+        output = solve(request["input"])
+    json.dump(output, sys.stdout, allow_nan=False)
 
 
 if __name__ == "__main__":

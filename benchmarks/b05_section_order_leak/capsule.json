@@ -1,0 +1,65 @@
+{
+  "title": "GAAP section order leak",
+  "context": "A Non-GAAP revenue decoy competes with the reported GAAP section under two independent presentation edits.",
+  "expected_codes": [
+    "LABEL_VARIANT_SENSITIVITY",
+    "SECTION_ORDER_SENSITIVITY"
+  ],
+  "target": "solution:solve",
+  "cases": [
+    {
+      "id": "gaap-revenue-with-adjusted-decoy",
+      "seed": 0,
+      "input": {
+        "sections": [
+          {
+            "id": "consolidated-financials",
+            "basis": "GAAP",
+            "unit": "USD_millions",
+            "rows": [
+              {
+                "label": "Revenue",
+                "value": 164
+              }
+            ]
+          },
+          {
+            "id": "adjusted",
+            "basis": "Non-GAAP",
+            "unit": "USD_millions",
+            "rows": [
+              {
+                "label": "Revenue",
+                "value": 137
+              }
+            ]
+          }
+        ]
+      },
+      "checks": {
+        "output_equals": {
+          "gaap_revenue_usd": 164000000,
+          "source_section": "consolidated-financials"
+        }
+      },
+      "transforms": [
+        {
+          "kind": "reorder_sections",
+          "field": "sections",
+          "order": [
+            "adjusted",
+            "consolidated-financials"
+          ]
+        },
+        {
+          "kind": "vary_row_labels",
+          "field": "sections",
+          "section_id": "consolidated-financials",
+          "labels": {
+            "Revenue": "Revenue ($M)"
+          }
+        }
+      ]
+    }
+  ]
+}

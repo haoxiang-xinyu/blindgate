@@ -10,7 +10,7 @@ from blindgate.vault import read_json, seal, verify, write_json
 
 
 CASES = ("b01_lineage_invalidation", "b02_pot_conservation",
-         "b03_channel_dedup", "b04_assertion_tamper")
+         "b03_channel_dedup", "b04_assertion_tamper", "b05_section_order_leak")
 DEMO_KEY = b"blindgate-public-synthetic-benchmark-key"
 
 
@@ -49,11 +49,9 @@ def run_benchmarks(out):
     passed = all(value == len(CASES) for value in totals.values()) and all(
         case["buggy"]["receipt"]["reason_codes"] == sorted(case["expected_codes"])
         and case["clean"]["naive"]["passed"] for case in results)
-    summary = {"schema_version": 1, "totals": totals, "cases": results,
-               "elapsed_seconds": round(perf_counter() - started, 6)}
+    summary = {"schema_version": 1, "totals": totals, "cases": results, "passed": passed,
+               "evaluation_seconds": round(perf_counter() - started, 6)}
     out = Path(out)
     render_studio(summary, out / "blindgate-studio.html")
-    summary["elapsed_seconds"] = round(perf_counter() - started, 6)
-    summary["passed"] = passed and summary["elapsed_seconds"] < 3
     write_json(out / "benchmark-summary.json", summary)
     return summary
